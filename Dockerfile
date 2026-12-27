@@ -53,7 +53,12 @@ ENV JAUNT_SQLITE_PATH=/app/.jaunt/jaunt.sqlite \
 
 # Expose ports
 EXPOSE 3000
-EXPOSE 8787 \
+EXPOSE 8787
+
+# Set up environment defaults for jaunt server
+# These will be overridden by Coolify or docker run -e flags
+ENV JAUNT_SQLITE_PATH=/app/.jaunt/jaunt.sqlite \
+    JAUNT_OWNER_TOKENS='{"default": "change-this-to-a-secure-random-token"}' \
     JAUNT_BUCKET="/app/.jaunt/bucket" \
     JAUNT_S3_REGION=auto \
     JAUNT_S3_ENDPOINT="" \
@@ -64,10 +69,6 @@ EXPOSE 8787 \
     JAUNT_HOST_TOKENS='[]' \
     JAUNT_PORT=8787 \
     JAUNT_API="http://localhost:8787"
-
-# Expose both ports
-EXPOSE 3000
-EXPOSE 8787
 
 # Start script that runs both services
 # - Jaunt server on port 8787 (background, using system-installed @jauntsh/server)
