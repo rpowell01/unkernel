@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/bin/sh
 # Entrypoint script for combined unkernel + jaunt server
 # ======================================================
 # This script starts both the jaunt server and the unkernel web front-end.
@@ -25,7 +25,7 @@ echo "Starting jaunt server on port $JAUNT_PORT..."
 
 # Find the jaunt server - try global install first, then local
 JAUNT_SERVER_PATH=""
-if command -v jaunt &>/dev/null; then
+if command -v jaunt >/dev/null 2>&1; then
   JAUNT_SERVER_PATH="jaunt"
 elif [ -d "node_modules/.bin/jaunt" ]; then
   JAUNT_SERVER_PATH="node_modules/.bin/jaunt"
@@ -35,7 +35,7 @@ fi
 
 if [ -z "$JAUNT_SERVER_PATH" ]; then
   echo "WARNING: Jaunt server not found, trying pnpm install..."
-  cd /app && pnpm --filter @jauntsh/server build 2>/dev/null || true
+  cd /app && pnpm --filter @jauntsh/server build >/dev/null 2>&1 || true
   JAUNT_SERVER_PATH="/app/node_modules/.bin/jaunt" || true
 fi
 
@@ -62,7 +62,7 @@ if [ -n "$JAUNT_SERVER_PATH" ]; then
   sleep 2
   
   # Check if jaunt server started successfully
-  if ! kill -0 $JAUNT_PID 2>/dev/null; then
+  if ! kill -0 $JAUNT_PID >/dev/null 2>&1; then
     echo "WARNING: Jaunt server may have failed to start, continuing anyway..."
   else
     echo "Jaunt server is running"

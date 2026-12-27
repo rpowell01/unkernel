@@ -141,9 +141,9 @@ function wlandPkgPlugin(dir: string): Plugin {
 	const lastBuild = path.join(import.meta.dirname, "node_modules/.nitro/last-build.json");
 	let before: string | undefined;
 	try { before = readFileSync(lastBuild, "utf8"); } catch {}
-	process.once("exit") => {
+	process.once("exit", () => {
 		try { if (before === undefined) rmSync(lastBuild, { force: true }); else writeFileSync(lastBuild, before); } catch {}
-	};
+	});
 	return {
 		name: "unkernel:wland-pkg",
 		apply: "build",
@@ -179,7 +179,8 @@ export default defineConfig({
 	// builds the client environment from index.html alone (its renderer
 	// template), so they are a second client environment, which it builds
 	// into the same public directory.
-	// The page's bundled packages, as JSON for unkernel:licenses (client only: the pages' bundles are a part of it).
+	// The page's bundled packages, as JSON for unkernel:licenses (client only:
+	// the pages' bundles are a part of it).
 	environments: {
 		client: { build: { license: { fileName: BUNDLED_LICENSES } } },
 		pages: { consumer: "client", build: { rollupOptions: { input: { profile: path.join(import.meta.dirname, "profile.html"), "smp-probe": path.join(import.meta.dirname, "smp-probe.html"), "jit-probe": path.join(import.meta.dirname, "jit-probe.html") } } } },
@@ -216,7 +217,7 @@ export default defineConfig({
 		{
 			// Nitro's dev renderer answers every page with index.html: profile.html,
 			// smp-probe.html and jit-probe.html here (a build emits them as pages of their own,
-			// build.rolloutOptions above).
+			// build.rollupOptions above).
 			name: "unkernel:profile-page",
 			configureServer(server) {
 				server.middlewares.use((req, res, next) => {
@@ -329,6 +330,24 @@ export default defineConfig({
 			},
 		},
 	],
-	// Use esbuild instead of rolldown to avoid compatibility issues
-	esbuild: {},
 });
+
+/**
+ * Vercel (Build Output API v3): the images' Cache-Control. Nitro's route
+ * rules become routes before the `filesystem` handle, which also apply to a
+ * miss (the function's 404). A route after `{ handle: "hit" }` applies only
+ * where a static file answered, as Next.js does for its hashed assets.
+ */
+async function vercelImmutable(file: string): Promise<void> {
+	const config = JSON.parse(await readFile(file, "utf8")) as { routes?: Record<string, unknown>[] };
+	const routes = config.routes ??= [];
+	if (routes.some((r) => r.handle === "hit")) throw new Error(`[kernel] ${file} has a "hit" phase already; add the images' route to it`);
+	routes.push({ handle: "hit" }, {
+		src: "^/distros/[a-z0-9]+-[0-9a-f]{16}\\.(?:erofs|ext4)$", // a build's names only (scripts/kernel.ts servedName())
+		headers: { "cache-control": IMMUTABLE },
+		continue: true,
+		important: true,
+	});
+	await writeFile(file, `${JSON.stringify(config, null, 2)}\n`);
+	console.log(`[kernel] ${path.relative(process.cwd(), file)}: /distros/ files immutable (hit phase)`);
+}

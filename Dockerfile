@@ -3,21 +3,18 @@ FROM node:24-alpine AS builder
 WORKDIR /app
 
 # Install pnpm
-RUN npm install -g pnpm@10
+RUN npm install -g pnpm@12.14.0
 
-# Copy root package files
-COPY package.json pnpm-lock.yaml ./
+# Copy workspace files and source code (web subpackage)
+COPY . ./
 
 # Install dependencies (root + web subpackage)
-RUN pnpm install --no-lockfile
-
-# Copy web source code
-COPY web/ web/
+RUN pnpm install --frozen-lockfile
 
 # Build the web app
 # Skip ABI check to allow building with mismatched kernel release
 ENV KW_SKIP_ABI_CHECK=1
-RUN pnpm --filter web build
+RUN pnpm --filter unkernel-web build
 
 # Production stage
 FROM node:24-alpine
@@ -27,7 +24,6 @@ WORKDIR /app
 # Copy built output from builder
 COPY --from=builder /app/web/.output ./.output
 COPY --from=builder /app/web/public ./public
-COPY --from=builder /app/web/.vercel/output ./.vercel/output 2>/dev/null || true
 COPY --from=builder /app/web/node_modules ./node_modules
 
 # Set up environment defaults for jaunt server

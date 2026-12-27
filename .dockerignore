@@ -1,6 +1,8 @@
 # Docker ignore file for unkernel Coolify deployment
 
-# Exclude development and local files
+# Exclude node_modules everywhere (copied in Dockerfile must not carry local symlinks)
+node_modules
+**/node_modules
 .node_modules
 .pnpm-lock.yaml
 .yarn
@@ -22,13 +24,12 @@ build.zig.zon
 .kwdisk
 
 # Exclude output and build artifacts
-.output
-.vercel
-.output/server
+**/.output
+**/.vercel
+**/.wland-local
 
-# Exclude test files
-test/
-tests_*
+# Exclude huge unrelated build trees
+vendor
 
 # Exclude temporary and cache
 .vscode
@@ -37,6 +38,3 @@ cache
 
 # Exclude environment files (secrets should be passed via Coolify env vars)
 .env
-
-# Include only necessary directories (must be accessible from build context)
-# web/ and server/ are copied directly in Dockerfile, not excluded

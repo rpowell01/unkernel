@@ -14,7 +14,7 @@ RUN pnpm install --no-lockfile
 # Build the web app
 # Skip ABI check to allow building with mismatched kernel release
 ENV KW_SKIP_ABI_CHECK=1
-RUN pnpm --filter web build
+RUN pnpm build
 
 # Production stage
 FROM node:22-alpine
