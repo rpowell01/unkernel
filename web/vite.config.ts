@@ -60,6 +60,10 @@ import { pageSource, servedName } from "./scripts/kernel.ts";
 import { kernelPlugin } from "./scripts/kernel-plugin.ts";
 import { IMMUTABLE } from "./server/range.ts";
 
+// Jaunt environment variables
+const VITE_JAUNT_API = process.env.VITE_JAUNT_API;
+const VITE_JAUNT_TOKEN = process.env.VITE_JAUNT_TOKEN;
+
 const require = createRequire(import.meta.url);
 
 const git = (...args: string[]) => {

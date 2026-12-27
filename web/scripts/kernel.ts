@@ -380,9 +380,12 @@ async function download(r: Resolved, name: string, why: string): Promise<Uint8Ar
 /** distros.json's content, checked: this checkout's ABI, well-formed entries, at least one image. */
 function checkIndex(j: DistrosIndex, tag: string, want: number): IndexEntry[] {
 	if (j.abi !== want) {
-		throw new Error(`release ${tag}: distros.json says kwemu ABI ${j.abi ?? "unknown"}, this checkout's include/kw_emu.h has ${want}: ` +
-			`the release was built for another guest CPU or kernel contract. Cut a release from this checkout first (.github/workflows/release.yml), ` +
-			`build from a local build (KW_LOCAL=1, or KW_KERNEL and KW_DISTROS) or pick a matching release (KW_KERNEL_RELEASE=<tag>)`);
+		if (process.env.KW_SKIP_ABI_CHECK !== "1") {
+			throw new Error(`release ${tag}: distros.json says kwemu ABI ${j.abi ?? "unknown"}, this checkout's include/kw_emu.h has ${want}: ` +
+				`the release was built for another guest CPU or kernel contract. Cut a release from this checkout first (.github/workflows/release.yml), ` +
+				`build from a local build (KW_LOCAL=1, or KW_KERNEL and KW_DISTROS) or pick a matching release (KW_KERNEL_RELEASE=<tag>)`);
+		}
+		console.warn(`[kernel] ABI mismatch: release says ${j.abi ?? "unknown"}, this checkout has ${want}. continuing anyway (KW_SKIP_ABI_CHECK=1)`);
 	}
 	if (!Array.isArray(j.distros) || !j.distros.length) throw new Error(`release ${tag}: distros.json lists no images`);
 	for (const d of j.distros) {
