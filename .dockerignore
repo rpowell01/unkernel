@@ -1,0 +1,43 @@
+# Docker ignore file for unkernel Coolify deployment
+
+# Exclude development and local files
+.node_modules
+.pnpm-lock.yaml
+.yarn
+
+# Exclude git and metadata
+.git
+.gitignore
+.github
+
+# Exclude Docker and CI files
+.dockerignore
+Dockerfile*
+build.config.ts
+build.zig
+build.zig.zon
+
+# Exclude local data and state
+.jaunt
+.kwdisk
+
+# Exclude output and build artifacts
+.output
+.vercel
+.output/server
+
+# Exclude test files
+test/
+tests_*
+
+# Exclude temporary and cache
+.vscode
+tmp
+cache
+
+# Exclude environment files (secrets should be passed via Coolify env vars)
+.env
+
+# Include only necessary directories
+web/
+server/
