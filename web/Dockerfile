@@ -6,13 +6,13 @@ WORKDIR /app
 RUN npm install -g pnpm@10
 
 # Copy package files
-COPY web/package.json web/pnpm-lock.yaml ./
+COPY package.json pnpm-lock.yaml ./
 
 # Install dependencies
 RUN pnpm install --frozen-lockfile
 
 # Copy source code
-COPY web/. .
+COPY . .
 
 # Build the app
 RUN pnpm build
