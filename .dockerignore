@@ -38,6 +38,5 @@ cache
 # Exclude environment files (secrets should be passed via Coolify env vars)
 .env
 
-# Include only necessary directories
-web/
-server/
+# Include only necessary directories (must be accessible from build context)
+# web/ and server/ are copied directly in Dockerfile, not excluded
