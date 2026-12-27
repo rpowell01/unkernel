@@ -1,32 +1,29 @@
 FROM node:24-alpine AS builder
 
-WORKDIR /app
+WORKDIR /app/web
 
 # Install pnpm
 RUN npm install -g pnpm@10
 
-# Copy package files
-COPY package.json pnpm-lock.yaml ./
+# Copy web package files
+COPY web/package.json ./
 
-# Install dependencies
-RUN pnpm install --frozen-lockfile
+# Install web dependencies (no lockfile in web/ subdirectory)
+RUN pnpm install --no-lockfile
 
-# Build the web app from web directory (without copying web/ into /app)
-# This uses the root pnpm to build the web subpackage
+# Build the web app
 # Skip ABI check to allow building with mismatched kernel release
 ENV KW_SKIP_ABI_CHECK=1
 RUN pnpm --filter web build
 
 # Production stage
-FROM node:24-alpine
+FROM node:22-alpine
 
-WORKDIR /app
-
-# Copy built output from builder
-COPY --from=builder /app/.output ./.output
-COPY --from=builder /app/public ./public
-COPY --from=builder /app/.vercel/output ./.vercel/output 2>/dev/null || true
-COPY --from=builder /app/node_modules ./node_modules
+# Copy built output from builder (builder WORKDIR is /app/web)
+COPY --from=builder /app/web/.output ./.output
+COPY --from=builder /app/web/public ./public
+COPY --from=builder /app/web/.vercel/output ./.vercel/output 2>/dev/null || true
+COPY --from=builder /app/web/node_modules ./node_modules
 
 # Set up environment defaults for jaunt server
 # These will be overridden by Coolify or docker run -e flags

@@ -5,17 +5,19 @@ WORKDIR /app
 # Install pnpm
 RUN npm install -g pnpm@10
 
-# Copy package files (from web/ subdirectory)
-COPY web/package.json web/pnpm-lock.yaml ./
+# Copy root package files
+COPY package.json pnpm-lock.yaml ./
 
-# Install dependencies
-RUN pnpm install --frozen-lockfile
+# Install dependencies (root + web subpackage)
+RUN pnpm install --no-lockfile
 
-# Copy source code from web/
-COPY web/. .
+# Copy web source code
+COPY web/ web/
 
-# Build the app
-RUN pnpm build
+# Build the web app
+# Skip ABI check to allow building with mismatched kernel release
+ENV KW_SKIP_ABI_CHECK=1
+RUN pnpm --filter web build
 
 # Production stage
 FROM node:24-alpine
@@ -23,10 +25,10 @@ FROM node:24-alpine
 WORKDIR /app
 
 # Copy built output from builder
-COPY --from=builder /app/.output ./.output
-COPY --from=builder /app/public ./public
-COPY --from=builder /app/.vercel/output ./.vercel/output 2>/dev/null || true
-COPY --from=builder /app/node_modules ./node_modules
+COPY --from=builder /app/web/.output ./.output
+COPY --from=builder /app/web/public ./public
+COPY --from=builder /app/web/.vercel/output ./.vercel/output 2>/dev/null || true
+COPY --from=builder /app/web/node_modules ./node_modules
 
 # Copy jaunt server files from server/ subdirectory
 COPY server/package.json server/dist/ ./server/
@@ -38,6 +40,20 @@ RUN mkdir -p .jaunt .jaunt/bucket
 # These will be overridden by Coolify or docker run -e flags
 ENV JAUNT_SQLITE_PATH=/app/.jaunt/jaunt.sqlite \
     JAUNT_OWNER_TOKENS='{"default": "change-this-to-a-secure-random-token"}' \
+    JAUNT_BUCKET="/app/.jaunt/bucket" \
+    JAUNT_S3_REGION=auto \
+    JAUNT_S3_ENDPOINT="" \
+    JAUNT_S3_ACCESS_KEY="" \
+    JAUNT_S3_SECRET_KEY="" \
+    JAUNT_CORS_ORIGINS="http://localhost:3000" \
+    JAUNT_WEB_DIR="off" \
+    JAUNT_HOST_TOKENS='[]' \
+    JAUNT_PORT=8787 \
+    JAUNT_API="http://localhost:8787"
+
+# Expose ports
+EXPOSE 3000
+EXPOSE 8787 \
     JAUNT_BUCKET="/app/.jaunt/bucket" \
     JAUNT_S3_REGION=auto \
     JAUNT_S3_ENDPOINT="" \
