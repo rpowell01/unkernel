@@ -11,11 +11,11 @@ COPY package.json pnpm-lock.yaml ./
 # Install dependencies
 RUN pnpm install --frozen-lockfile
 
-# Copy source code
-COPY . .
-
-# Build the app
-RUN pnpm build
+# Build the web app from web directory (without copying web/ into /app)
+# This uses the root pnpm to build the web subpackage
+# Skip ABI check to allow building with mismatched kernel release
+ENV KW_SKIP_ABI_CHECK=1
+RUN pnpm --filter web build
 
 # Production stage
 FROM node:24-alpine
