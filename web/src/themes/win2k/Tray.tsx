@@ -109,7 +109,7 @@ export function Tray() {
 				</button>
 			)}
 			{APPLETS.map(({ id, Item }) => <Item key={id} open={pop?.view === id} onToggle={(kb) => toggle(id, kb)} />)}
-			<JauntButton />
+			<JauntButton placement="bottom" />
 			<button id="tb-status" type="button" className="tb-btn w2k-tray-cc" data-pop="" aria-label={`Control Center: ${label}`} aria-haspopup="dialog"
 				aria-expanded={pop?.view === CC} aria-controls={pop?.view === CC ? "tb-cc" : undefined} data-tip={pop?.view === CC ? undefined : "Control Center"} data-tip-sub={label}
 				onMouseDown={(e) => e.preventDefault()} onClick={(e) => toggle(CC, e.detail === 0)}>

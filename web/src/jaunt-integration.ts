@@ -52,7 +52,7 @@ export async function jauntInit(opts: {
 
   // Create the platform with the kernel factory
   const platform = webPlatform(
-    (opts: CreateKernelOptions) => createKernelOn(undefined, opts),
+    (opts: CreateKernelOptions) => createKernelOn(platform, opts),
     opts.gl ? { module: "/virgl.wasm" } : undefined,
     opts.vk ? {
       shaderWasm: "/kwvk-naga.wasm",
@@ -70,7 +70,7 @@ export async function jauntInit(opts: {
   );
 
   // Create the kernel
-  const kernel = await createKernelOn(undefined, {
+  const kernel = await createKernelOn(platform, {
     cpus: opts.cpus || 1,
     memMiB: opts.memMiB || 512,
   });
@@ -79,7 +79,7 @@ export async function jauntInit(opts: {
   const jaunt = new Jaunt({
     apiUrl: JAUNT_API,
     token: token,
-    createKernel: (opts: CreateKernelOptions) => createKernelOn(undefined, opts),
+    createKernel: (opts: CreateKernelOptions) => createKernelOn(platform, opts),
     kernel,
     codec: wasmCodec(),
   });

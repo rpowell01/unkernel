@@ -88,7 +88,7 @@ export function Tray() {
 				</button>
 			)}
 			{SHOWN.map(({ id, Item }) => <Item key={id} open={pop?.view === id} onToggle={(kb) => togglePop(id, kb)} />)}
-			<JauntButton />
+			<JauntButton placement="bottom" />
 			<button id={EXPANDER} type="button" className="tb-btn kde-tray-arrow" data-pop="" aria-label="Show hidden icons" aria-haspopup="dialog"
 				aria-expanded={trayOn || !!hiddenOpen} data-tip={trayOn ? undefined : "Show hidden icons"} onMouseDown={(e) => e.preventDefault()}
 				onClick={(e) => togglePop(hiddenOpen ? hiddenOpen.id : "tray", e.detail === 0)}>
