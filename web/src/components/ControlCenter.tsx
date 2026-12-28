@@ -206,18 +206,36 @@ function JauntSettings({ onClose }: { onClose: () => void }) {
 	const [link, setLink] = useState<string | null>(null);
 	const [restoreLink, setRestoreLink] = useState<string>("");
 
+	const [configStatus, setConfigStatus] = useState<string | null>(null);
+
 	useEffect(() => {
 		// Pre-populate from the server's runtime config (Coolify runtime env
 		// vars) when the build-time define values are empty.
 		async function loadConfig() {
+			// Try build-time define first, then runtime endpoint, then import.meta.env.
+			const buildApi = typeof __VITE_JAUNT_API__ !== "undefined" ? __VITE_JAUNT_API__ : "";
+			const buildToken = typeof __VITE_JAUNT_TOKEN__ !== "undefined" ? __VITE_JAUNT_TOKEN__ : "";
+			const metaApi = typeof import.meta.env !== "undefined" && import.meta.env.VITE_JAUNT_API ? String(import.meta.env.VITE_JAUNT_API) : "";
+			const metaToken = typeof import.meta.env !== "undefined" && import.meta.env.VITE_JAUNT_TOKEN ? String(import.meta.env.VITE_JAUNT_TOKEN) : "";
+
+			if (!api && buildApi) { setApi(buildApi); setConfigStatus("build"); }
+			if (!token && buildToken) { setToken(buildToken); }
+			if (!api && metaApi) { setApi(metaApi); setConfigStatus("meta"); }
+			if (!token && metaToken) { setToken(metaToken); }
+
+			// Fall back to the server runtime endpoint.
 			try {
-				const res = await fetch("/api/jaunt-config");
+				const res = await fetch("/api/jaunt-config", { cache: "no-store" });
 				if (res.ok) {
 					const { apiUrl, token: cfgToken } = await res.json();
-					if (!api && apiUrl) setApi(apiUrl);
-					if (!token && cfgToken) setToken(cfgToken);
+					if (!api && apiUrl) { setApi(apiUrl); setConfigStatus("runtime"); }
+					if (!token && cfgToken) { setToken(cfgToken); }
+				} else {
+					setConfigStatus(`http ${res.status}`);
 				}
-			} catch {} // best-effort; the endpoint may not exist in dev
+			} catch (e: any) {
+				setConfigStatus(`fetch error: ${e?.message || String(e)}`);
+			}
 		}
 		void loadConfig();
 		if (token && !machine && !error) void init();
@@ -307,6 +325,7 @@ function JauntSettings({ onClose }: { onClose: () => void }) {
 			</JauntRow>
 			{status && <div className="px-3 py-1 text-[11px]" style={{ color: "var(--color-ok)" }}>{status}</div>}
 			{error && <div className="px-3 py-1 text-[11px]" style={{ color: "var(--color-err)" }}>{error}</div>}
+			{configStatus && <div className="px-3 py-1 text-[10px] text-faint">config: {configStatus}</div>}
 			<div className="px-3 pt-2">
 				<h3 className="text-xs font-semibold mb-1">Guest checkpoint</h3>
 				<JauntActionBtn label="Save checkpoint" onClick={doSave} disabled={!machine} />
