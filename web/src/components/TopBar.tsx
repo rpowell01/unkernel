@@ -198,6 +198,7 @@ export function JauntButton({ placement = "top" }: { placement?: "top" | "bottom
 			const m = await jauntInit({
 				owner: "default",
 				token: typeof __VITE_JAUNT_TOKEN__ !== "undefined" ? __VITE_JAUNT_TOKEN__ : "",
+				apiUrl: typeof __VITE_JAUNT_API__ !== "undefined" ? __VITE_JAUNT_API__ : undefined,
 				cpus: 1,
 				memMiB: 512,
 			});
@@ -223,6 +224,7 @@ export function JauntButton({ placement = "top" }: { placement?: "top" | "bottom
 			const m = await jauntInit({
 				owner: "default",
 				token: typeof __VITE_JAUNT_TOKEN__ !== "undefined" ? __VITE_JAUNT_TOKEN__ : "",
+				apiUrl: typeof __VITE_JAUNT_API__ !== "undefined" ? __VITE_JAUNT_API__ : undefined,
 				cpus: 1,
 				memMiB: 512,
 			});
