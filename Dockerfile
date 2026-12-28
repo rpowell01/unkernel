@@ -35,9 +35,6 @@ ENV KW_KERNEL=vendor/build/bundle/unkernel.wasm
 ENV KW_DISTROS=vendor/build/distro
 RUN pnpm --filter unkernel-web build
 
-# Build the jaunt server
-RUN pnpm --filter @jauntsh/server build
-
 # Production stage
 FROM node:24-alpine
 
