@@ -9,20 +9,19 @@
 // - List and manage checkpoints
 //
 // Usage:
-//   import { jaunt } from "./jaunt-integration";
-//   const machine = await jaunt.init({ createKernel, token });
+//   import { jauntInit } from "./jaunt-integration";
+//   const machine = await jauntInit({ token, cpus: 1, memMiB: 512 });
 //   const link = await machine.save({ label: "before-change" });
-//   const restored = await machine.restore(link);
+//   const restored = await jauntInit({ token }).then(m => m.restore(link));
 //
 // Requirements:
 // - Jaunt server running (e.g., http://127.0.0.1:8787)
-// - Owner token for authentication
-// - createKernel function from unkernel SDK
+// - Owner token for authentication (VITE_JAUNT_TOKEN)
 // - Browser with WebAssembly JSPI support
 
 import { createKernelOn, type CreateKernelOptions } from "./kw.ts";
 import { webPlatform } from "./sdk.ts";
-import { createKernel } from "virtual:unkernel-kernel";
+import { Jaunt, wasmCodec, type Codec } from "@jauntsh/sdk";
 
 // Jaunt server configuration
 // Environment variables: VITE_JAUNT_API and VITE_JAUNT_TOKEN
@@ -33,7 +32,7 @@ const JAUNT_TOKEN = import.meta.env.VITE_JAUNT_TOKEN || "";
 
 /**
  * Initialize jaunt with the given options.
- * This sets up the connection to the jaunt server and creates a kernel.
+ * Creates a kernel, attaches it to the jaunt server, and returns a JauntMachine.
  */
 export async function jauntInit(opts: {
   owner: string;
@@ -51,9 +50,9 @@ export async function jauntInit(opts: {
     throw new Error("Jaunt owner token is required. Set VITE_JAUNT_TOKEN environment variable.");
   }
 
-  // Create the unkernel kernel
+  // Create the platform with the kernel factory
   const platform = webPlatform(
-    createKernelOn(platform, {}),
+    (opts: CreateKernelOptions) => createKernelOn(undefined, opts),
     opts.gl ? { module: "/virgl.wasm" } : undefined,
     opts.vk ? {
       shaderWasm: "/kwvk-naga.wasm",
@@ -66,38 +65,90 @@ export async function jauntInit(opts: {
       },
     } : undefined,
     opts.va ? {
-      module: "/va-host.wasm", // Would need to be fetched
+      module: "/va-host.wasm",
     } : undefined
   );
 
-  const kernel = await createKernel({ cpus: opts.cpus || 1, memMiB: opts.memMiB || 512 });
+  // Create the kernel
+  const kernel = await createKernelOn(undefined, {
+    cpus: opts.cpus || 1,
+    memMiB: opts.memMiB || 512,
+  });
 
   // Create jaunt instance
-  const jaunt = new (await import("@jauntsh/sdk)).Jaunt({
+  const jaunt = new Jaunt({
     apiUrl: JAUNT_API,
     token: token,
-    createKernel: (opts: any) => createKernelOn(platform, opts),
+    createKernel: (opts: CreateKernelOptions) => createKernelOn(undefined, opts),
     kernel,
-    codec: (await import("@jauntsh/sdk")).nodeCodec,
+    codec: wasmCodec(),
+  });
+
+  // Attach the kernel to jaunt
+  const machine = await jaunt.attach(kernel, {
+    name: `unkernel-${Date.now()}`,
+    runtime: undefined, // Will use bundled runtime
   });
 
   return {
     kernel,
     jaunt,
+    machine,
     platform,
     async save(opts: { label: string; stop?: boolean }) {
-      return await jaunt.saveMachine(opts);
+      return await machine.save(opts);
     },
     async restore(link: string) {
       return await jaunt.resumeMachine(link);
     },
-    async share(opts: { label: string }) {
-      return await jaunt.shareMachine(opts);
+    async share(opts: { label?: string; expiresInMs?: number }) {
+      return await machine.share(opts);
     },
     async checkpoints() {
-      return await jaunt.machineCheckpoints();
+      return await machine.checkpoints();
     },
-    async rollback(opts: { label: string }) {
+    async rollback(opts: { label?: string; seq?: number }) {
+      return await machine.rollback(opts);
+    },
+    async stop() {
+      return await machine.stop();
+    },
+  };
+}
+
+/** Jaunt machine interface */
+export interface JauntMachine {
+  kernel: any;
+  jaunt: Jaunt;
+  machine: any;
+  platform: any;
+  save: (opts: { label: string; stop?: boolean }) => Promise<any>;
+  restore: (link: string) => Promise<any>;
+  share: (opts?: { label?: string; expiresInMs?: number }) => Promise<any>;
+  checkpoints: () => Promise<any[]>;
+  rollback: (opts: { label?: string; seq?: number }) => Promise<any>;
+  stop: () => Promise<void>;
+}
+
+/**
+ * URL parameters for jaunt operations
+ * These can be appended to the page URL to enable jaunt features
+ */
+export const jauntUrlParams = {
+  checkpoint: "checkpoint",
+  restore: "restore",
+  share: "share",
+};
+
+/**
+ * Check if jaunt is available on the current page
+ */
+export function jauntAvailable(): boolean {
+  return typeof window !== "undefined" && (
+    window.location.search.includes("jaunt=") ||
+    navigator.userAgent.includes("Jaunt")
+  );
+}
       return await jaunt.rollbackMachine(opts);
     },
   };
