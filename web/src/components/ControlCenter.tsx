@@ -51,6 +51,7 @@ import { openSection, openSettings, SETTINGS, SYSTEM } from "../sysapps.ts";
 import { openItem } from "../winmenu.tsx";
 import { isVisible, useWm } from "../wm.ts";
 import { openAbout } from "./About.tsx";
+import { JauntSettings } from "./JauntSettings.tsx";
 import { DisplayIcon, FullscreenIcon, LayersIcon, LogIcon, PauseIcon, PlayIcon, RebootIcon, ShuffleIcon, Triangle } from "./icons.tsx";
 import { menuKeys } from "./KeyHint.tsx";
 import type { MenuEntry, MenuItem } from "./Menu.tsx";
@@ -189,6 +190,7 @@ export function ControlCenter(props: PopoverProps) {
 	const fs = useFullscreen();
 	const random = useDesktop((s) => s.prefs.wallpaper.kind === "random");
 	const rolling = useDesktop((s) => s.pending === "random");
+	const [jauntOpen, setJauntOpen] = useState(false);
 
 	const up = ph === "running" || ph === "held" || ph === "suspending" ? st.guest?.raw.uptime ?? null : null;
 	const tiles = (pick: (it: MenuItem) => void): ReactNode[] => {
@@ -208,6 +210,7 @@ export function ControlCenter(props: PopoverProps) {
 	const apps: MenuItem[] = [
 		{ ...openItem(SETTINGS, openSettings)!, id: "tb-cc-settings" },
 		{ ...openItem(SYSTEM, () => openSection("status"))!, id: "tb-cc-system" },
+		{ id: "tb-cc-jaunt", label: "Jaunt checkpoint", icon: <span className="font-mono text-[10px]">🔖</span>, run: () => setJauntOpen(true) },
 		{ id: "tb-cc-log", label: "Kernel log", icon: <LogIcon />, keys: menuKeys("log"), run: () => openSection("log") },
 		{ id: "tb-cc-keys", label: "Keyboard shortcuts", icon: <span className="font-mono text-[10px]">{PREFIX_SHORT}</span>, keys: menuKeys("keys"), run: () => openSection("keys") },
 		{ id: "tb-cc-about", label: "About unkernel", icon: <Triangle />, keys: menuKeys("about"), run: openAbout },
@@ -221,25 +224,28 @@ export function ControlCenter(props: PopoverProps) {
 	];
 
 	return (
-		<BarPopover id="tb-cc" label="Control Center" width={CC_W} {...props}>
-			{(pick) => (
-				<>
-					<div className="flex min-w-0 items-center gap-2 px-3 pt-2 pb-2.5">
-						<p className="flex min-w-0 flex-1 items-center gap-2 font-sans text-[12px]">
-							<span aria-hidden="true" className="size-2 flex-none rounded-full" style={{ background: DOT[ph] }} />
-							<span className="truncate text-fg">{label}</span>
-							{up != null && <span className="flex-none text-[11.5px] text-faint tabular-nums" title="The guest's uptime">up {fmtUptime(up)}</span>}
-						</p>
-						<div role="group" aria-label="Quick settings" className="flex flex-none items-center gap-1.5">
-							{tiles(pick)}
+		<>
+			<BarPopover id="tb-cc" label="Control Center" width={CC_W} {...props}>
+				{(pick) => (
+					<>
+						<div className="flex min-w-0 items-center gap-2 px-3 pt-2 pb-2.5">
+							<p className="flex min-w-0 flex-1 items-center gap-2 font-sans text-[12px]">
+								<span aria-hidden="true" className="size-2 flex-none rounded-full" style={{ background: DOT[ph] }} />
+								<span className="truncate text-fg">{label}</span>
+								{up != null && <span className="flex-none text-[11.5px] text-faint tabular-nums" title="The guest's uptime">up {fmtUptime(up)}</span>}
+							</p>
+							<div role="group" aria-label="Quick settings" className="flex flex-none items-center gap-1.5">
+								{tiles(pick)}
+							</div>
 						</div>
-					</div>
-					<Sep />
-					{apps.map((it) => <Item key={it.id} it={it} onPick={pick} />)}
-					<Sep />
-					{power.map((it) => it && <Item key={it.id ?? it.label} it={it} onPick={pick} />)}
-				</>
-			)}
-		</BarPopover>
+						<Sep />
+						{apps.map((it) => <Item key={it.id} it={it} onPick={pick} />)}
+						<Sep />
+						{power.map((it) => it && <Item key={it.id ?? it.label} it={it} onPick={pick} />)}
+					</>
+				)}
+			</BarPopover>
+			{jauntOpen && <JauntSettings onClose={() => setJauntOpen(false)} />}
+		</>
 	);
 }
