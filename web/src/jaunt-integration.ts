@@ -22,6 +22,7 @@
 import { createKernelOn, type CreateKernelOptions } from "../../js/core/create-kernel.ts";
 import { webPlatform } from "../../js/web/platform.ts";
 import { Jaunt, wasmCodec, type Codec } from "@jauntsh/sdk";
+import { kernelUrl, glUrl, vkShaderUrl } from "virtual:unkernel-kernel";
 
 // Jaunt server configuration
 // Environment variables: VITE_JAUNT_API and VITE_JAUNT_TOKEN
@@ -52,10 +53,10 @@ export async function jauntInit(opts: {
 
   // Create the platform with the kernel factory
   const platform = webPlatform(
-    (opts: CreateKernelOptions) => createKernelOn(platform, opts),
-    opts.gl ? { module: "/virgl.wasm" } : undefined,
+    kernelUrl,
+    opts.gl ? { module: glUrl } : undefined,
     opts.vk ? {
-      shaderWasm: "/kwvk-naga.wasm",
+      shaderWasm: vkShaderUrl!,
       load: async () => {
         const [host, shader] = await Promise.all([
           import("../../js/core/vk-host.ts"),

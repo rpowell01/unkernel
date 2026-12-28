@@ -240,7 +240,7 @@ export function JauntButton({ placement = "top" }: { placement?: "top" | "bottom
 				🔖
 			</BarButton>
 			{open && (
-				<div id="tb-jaunt-panel" className={`fixed right-0 ${placement === "bottom" ? "bottom-[--tb-h] mb-1" : "top-[--tb-h] mt-1"} w-64 max-w-[calc(100vw-2rem)] max-h-[calc(100dvh--tb-h-2rem)] overflow-y-auto bg-white/95 backdrop-blur border border-white/30 rounded-lg shadow-2xl p-3 z-50`}>
+				<div id="tb-jaunt-panel" className={`fixed right-0 ${placement === "bottom" ? "bottom-[calc(var(--sb)+var(--dock-h))] mb-1" : "top-[calc(var(--st)+var(--tb-h))] mt-1"} w-64 max-w-[calc(100vw-2rem)] max-h-[calc(100dvh--tb-h-2rem)] overflow-y-auto bg-white/95 backdrop-blur border border-white/30 rounded-lg shadow-2xl p-3 z-50`}>
 					{h2 => <h2 className="text-sm font-semibold mb-2">Jaunt</h2>}
 					{error && <div className="text-err text-xs mb-2">{error}</div>}
 					{machine ? (
