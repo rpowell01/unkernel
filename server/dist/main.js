@@ -28,7 +28,7 @@ const server = await makeServer({
     revokedRuntimes: process.env.JAUNT_REVOKED_RUNTIMES?.split(",").map((value) => value.trim()).filter(Boolean),
     hostProvider: ec2,
 });
-await server.listen({ host: process.env.JAUNT_BIND ?? "127.0.0.1", port: Number(process.env.JAUNT_PORT ?? 8787) });
+await server.listen({ host: process.env.JAUNT_BIND ?? "0.0.0.0", port: Number(process.env.JAUNT_PORT ?? 8787) });
 let collecting = false;
 const timer = setInterval(() => {
     if (collecting)

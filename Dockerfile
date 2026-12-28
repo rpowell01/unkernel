@@ -65,6 +65,7 @@ ENV JAUNT_SQLITE_PATH=/app/.jaunt/jaunt.sqlite \
     JAUNT_WEB_DIR="off" \
     JAUNT_HOST_TOKENS='[]' \
     JAUNT_PORT=8787 \
+    JAUNT_BIND=0.0.0.0 \
     JAUNT_API="http://localhost:8787"
 
 # Force local kernel serving (avoids CORS origin restrictions on release mirror)
