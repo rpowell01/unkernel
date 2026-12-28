@@ -235,7 +235,7 @@ export function JauntButton({ placement = "top" }: { placement?: "top" | "bottom
 
 	return (
 		<>
-			<BarButton id="tb-jaunt" title="Jaunt checkpoint/restore" label="Jaunt" onClick={() => { setOpen(!open); if (!machine && !error) void initJaunt(); }}
+			<BarButton id="tb-jaunt" title="Jaunt checkpoint/restore" label="Jaunt" onClick={() => { setOpen(!open); if (!machine) void initJaunt(); }}
 				className="text-jaunt">
 				🔖
 			</BarButton>
