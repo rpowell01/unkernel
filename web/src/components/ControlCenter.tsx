@@ -198,13 +198,17 @@ function JauntActionBtn({ label, onClick, disabled, className = "" }: { label: s
 
 /** Jaunt checkpoint/restore settings panel, rendered inside Control Center popover. */
 function JauntSettings({ onClose }: { onClose: () => void }) {
-	const [api, setApi] = useState("");
-	const [token, setToken] = useState("");
+	const [api, setApi] = useState(typeof __VITE_JAUNT_API__ !== "undefined" ? __VITE_JAUNT_API__ : "");
+	const [token, setToken] = useState(typeof __VITE_JAUNT_TOKEN__ !== "undefined" ? __VITE_JAUNT_TOKEN__ : "");
 	const [machine, setMachine] = useState<JauntMachine | null>(null);
 	const [error, setError] = useState<string | null>(null);
 	const [status, setStatus] = useState<string | null>(null);
 	const [link, setLink] = useState<string | null>(null);
 	const [restoreLink, setRestoreLink] = useState<string>("");
+
+	useEffect(() => {
+		if (token && !machine && !error) void init();
+	}, []);
 
 	const init = async (useApi?: string, useToken?: string) => {
 		if (machine) return;
