@@ -228,6 +228,46 @@ importers:
         specifier: ^4.0.0
         version: 4.6.7
 
+  server:
+    dependencies:
+      '@aws-sdk/client-ec2':
+        specifier: ^3.0.0
+        version: 3.1197.0
+      '@aws-sdk/client-s3':
+        specifier: ^3.0.0
+        version: 3.1197.0
+      '@aws-sdk/s3-request-presigner':
+        specifier: ^3.0.0
+        version: 3.1197.0
+      '@fastify/cors':
+        specifier: ^11.0.0
+        version: 11.4.3
+      '@jauntsh/shared':
+        specifier: workspace:*
+        version: link:shared
+      fastify:
+        specifier: ^5.0.0
+        version: 5.12.10
+      postgres:
+        specifier: ^3.4.0
+        version: 3.4.12
+      ws:
+        specifier: ^8.18.0
+        version: 8.23.4
+      zod:
+        specifier: ^4.0.0
+        version: 4.6.7
+    devDependencies:
+      '@types/ws':
+        specifier: ^8.18.0
+        version: 8.18.2
+
+  server/shared:
+    dependencies:
+      zod:
+        specifier: ^4.0.0
+        version: 4.6.7
+
   web:
     devDependencies:
       '@fontsource-variable/geist':
@@ -781,6 +821,9 @@ packages:
 
   '@types/react@19.3.0':
     resolution: {integrity: sha512-N0rFCuH9YoxG9/m61l9MfpJKfmLOVU0em7ipIz6TRgSSkvReLB9vL85GB+yr8Bs5leqpvg96JSwF4ZS1s4viQg==}
+
+  '@types/ws@8.18.2':
+    resolution: {integrity: sha512-67MQl+fpWKVTT1NYdnmo3U4sc/xPo/zQBncVnI74qmQa0z/b+1g6iYqNmGCPbxO+zz2aklb08a0oHfegiVd0/w==}
 
   '@typescript/typescript-aix-ppc64@7.0.2':
     resolution: {integrity: sha512-MTKKkWB7p/0E9xi1d1tHtZ5PiLkGEMIq88pK2CubZjOsLtYTLqhgIgi6zepFa+9GHZ6h05NMCkQxGKiPXMxXtQ==}
@@ -2049,6 +2092,10 @@ snapshots:
   '@types/react@19.3.0':
     dependencies:
       csstype: 3.2.3
+
+  '@types/ws@8.18.2':
+    dependencies:
+      '@types/node': 24.19.2
 
   '@typescript/typescript-aix-ppc64@7.0.2':
     optional: true
