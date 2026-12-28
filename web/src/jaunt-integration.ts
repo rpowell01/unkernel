@@ -149,38 +149,3 @@ export function jauntAvailable(): boolean {
     navigator.userAgent.includes("Jaunt")
   );
 }
-      return await jaunt.rollbackMachine(opts);
-    },
-  };
-}
-
-/** Jaunt machine interface */
-export interface JauntMachine {
-  kernel: any;
-  jaunt: any;
-  platform: any;
-  save: (opts: { label: string; stop?: boolean }) => Promise<any>;
-  restore: (link: string) => Promise<any>;
-  share: (opts: { label: string }) => Promise<any>;
-  checkpoints: () => Promise<any[]>;
-  rollback: (opts: { label: string }) => Promise<any>;
-}
-
-/**
- * URL parameters for jaunt operations
- * These can be appended to the page URL to enable jaunt features
- */
-export const jauntUrlParams = {
-  checkpoint: "checkpoint",
-  restore: "restore",
-  share: "share",
-};
-
-/**
- * Check if jaunt is available on the current page
- */
-export function jauntAvailable(): boolean {
-  return typeof window !== "undefined" && 
-    window.location.search.includes("?jaunt=") ||
-    navigator.userAgent.includes("Jaunt");
-}
