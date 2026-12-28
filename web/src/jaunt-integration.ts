@@ -19,8 +19,8 @@
 // - Owner token for authentication (VITE_JAUNT_TOKEN)
 // - Browser with WebAssembly JSPI support
 
-import { createKernelOn, type CreateKernelOptions } from "./kw.ts";
-import { webPlatform } from "./sdk.ts";
+import { createKernelOn, type CreateKernelOptions } from "../../js/core/create-kernel.ts";
+import { webPlatform } from "../../js/web/platform.ts";
 import { Jaunt, wasmCodec, type Codec } from "@jauntsh/sdk";
 
 // Jaunt server configuration
