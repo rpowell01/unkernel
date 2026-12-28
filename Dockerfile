@@ -35,6 +35,9 @@ ENV KW_KERNEL=vendor/build/bundle/unkernel.wasm
 ENV KW_DISTROS=vendor/build/distro
 RUN pnpm --filter unkernel-web build
 
+# Build the jaunt server
+RUN pnpm --filter @jauntsh/server build
+
 # Production stage
 FROM node:24-alpine
 
@@ -44,10 +47,14 @@ WORKDIR /app
 COPY --from=builder /app/web/.output ./.output
 COPY --from=builder /app/web/public ./public
 COPY --from=builder /app/web/node_modules ./node_modules
+COPY --from=builder /app/server/node_modules ./server/node_modules
 
 # Copy local kernel assets for serving from our own origin
 COPY --from=builder /app/web/vendor/build/bundle ./vendor/build/bundle
 COPY --from=builder /app/web/vendor/build/distro ./vendor/build/distro
+
+# Copy jaunt server dist files
+COPY --from=builder /app/server/dist ./server/dist
 
 # Set up environment defaults for jaunt server
 # These will be overridden by Coolify or docker run -e flags

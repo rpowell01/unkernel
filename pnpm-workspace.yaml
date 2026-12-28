@@ -1,4 +1,6 @@
 packages:
   - web
+  - server
+  - server/shared
 minimumReleaseAgeExclude:
   - wland

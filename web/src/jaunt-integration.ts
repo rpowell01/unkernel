@@ -25,10 +25,10 @@ import { Jaunt, wasmCodec, type Codec } from "@jauntsh/sdk";
 
 // Jaunt server configuration
 // Environment variables: VITE_JAUNT_API and VITE_JAUNT_TOKEN
-// These are set by the user when deploying. Vite makes variables starting
-// with VITE_ available to the client side.
-const JAUNT_API = import.meta.env.VITE_JAUNT_API || "http://127.0.0.1:8787";
-const JAUNT_TOKEN = import.meta.env.VITE_JAUNT_TOKEN || "";
+// These are set by the user when deploying. Vite's define plugin replaces
+// __VITE_JAUNT_API__ and __VITE_JAUNT_TOKEN__ at build time.
+const JAUNT_API = (typeof __VITE_JAUNT_API__ !== "undefined" ? __VITE_JAUNT_API__ : "http://127.0.0.1:8787");
+const JAUNT_TOKEN = (typeof __VITE_JAUNT_TOKEN__ !== "undefined" ? __VITE_JAUNT_TOKEN__ : "");
 
 /**
  * Initialize jaunt with the given options.

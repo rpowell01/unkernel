@@ -197,7 +197,7 @@ function JauntButton() {
 		try {
 			const m = await jauntInit({
 				owner: "default",
-				token: import.meta.env.VITE_JAUNT_TOKEN || "",
+				token: typeof __VITE_JAUNT_TOKEN__ !== "undefined" ? __VITE_JAUNT_TOKEN__ : "",
 				cpus: 1,
 				memMiB: 512,
 			});
@@ -222,7 +222,7 @@ function JauntButton() {
 		try {
 			const m = await jauntInit({
 				owner: "default",
-				token: import.meta.env.VITE_JAUNT_TOKEN || "",
+				token: typeof __VITE_JAUNT_TOKEN__ !== "undefined" ? __VITE_JAUNT_TOKEN__ : "",
 				cpus: 1,
 				memMiB: 512,
 			});
