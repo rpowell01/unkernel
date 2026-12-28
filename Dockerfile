@@ -14,18 +14,18 @@ RUN pnpm install --frozen-lockfile
 
 # Download kernel release assets for local serving (avoids CORS origin restrictions
 # on the release mirror which blocks non-unkernel.dev origins)
-RUN mkdir -p vendor/build/bundle vendor/build/distro && \
-    curl -fsSL -o vendor/build/bundle/unkernel.wasm \
+RUN mkdir -p web/vendor/build/bundle web/vendor/build/distro && \
+    curl -fsSL -o web/vendor/build/bundle/unkernel.wasm \
         "https://github.com/pithings/unkernel/releases/download/v0.3.0-261211-8c60aa6/unkernel.wasm" && \
-    curl -fsSL -o vendor/build/bundle/unkernel-smp.wasm \
+    curl -fsSL -o web/vendor/build/bundle/unkernel-smp.wasm \
         "https://github.com/pithings/unkernel/releases/download/v0.3.0-261211-8c60aa6/unkernel-smp.wasm" && \
-    curl -fsSL -o vendor/build/bundle/unkernel-up.wasm \
+    curl -fsSL -o web/vendor/build/bundle/unkernel-up.wasm \
         "https://github.com/pithings/unkernel/releases/download/v0.3.0-261211-8c60aa6/unkernel-up.wasm" && \
-    curl -fsSL -o vendor/build/distro/distros.json \
+    curl -fsSL -o web/vendor/build/distro/distros.json \
         "https://github.com/pithings/unkernel/releases/download/v0.3.0-261211-8c60aa6/distros.json" && \
-    curl -fsSL -o vendor/build/distro/alpine.erofs \
+    curl -fsSL -o web/vendor/build/distro/alpine.erofs \
         "https://github.com/pithings/unkernel/releases/download/v0.3.0-261211-8c60aa6/alpine.erofs" && \
-    curl -fsSL -o vendor/build/distro/debian.erofs \
+    curl -fsSL -o web/vendor/build/distro/debian.erofs \
         "https://github.com/pithings/unkernel/releases/download/v0.3.0-261211-8c60aa6/debian.erofs"
 
 # Build the web app using local kernel (KW_LOCAL=1 avoids the CORS-blocked mirror)
@@ -46,8 +46,8 @@ COPY --from=builder /app/web/public ./public
 COPY --from=builder /app/web/node_modules ./node_modules
 
 # Copy local kernel assets for serving from our own origin
-COPY --from=builder /app/vendor/build/bundle ./vendor/build/bundle
-COPY --from=builder /app/vendor/build/distro ./vendor/build/distro
+COPY --from=builder /app/web/vendor/build/bundle ./vendor/build/bundle
+COPY --from=builder /app/web/vendor/build/distro ./vendor/build/distro
 
 # Set up environment defaults for jaunt server
 # These will be overridden by Coolify or docker run -e flags
