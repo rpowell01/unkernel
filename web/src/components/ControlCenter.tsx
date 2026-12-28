@@ -286,8 +286,8 @@ function JauntSettings({ onClose }: { onClose: () => void }) {
 					placeholder="https://unkernel.sslip.mywire.org:8787" className="w-full text-xs border rounded px-1 py-1" />
 			</JauntRow>
 			<JauntRow label="Owner token">
-				<input type="text" value={token} onChange={(e) => setToken(e.target.value)}
-					placeholder="Set VITE_JAUNT_TOKEN in deployment" className="w-full text-xs border rounded px-1 py-1" />
+				<input type="password" value={token} onChange={(e) => setToken(e.target.value)}
+					placeholder="••••••••" className="w-full text-xs border rounded px-1 py-1" />
 			</JauntRow>
 			<JauntRow label="Connection">
 				<JauntActionBtn label="Test connection" onClick={testConnection} disabled={!token} />
