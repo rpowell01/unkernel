@@ -225,34 +225,43 @@ export function ControlCenter(props: PopoverProps) {
 	];
 
 	return (
-		<>
-			<BarPopover id="tb-cc" label="Control Center" width={CC_W} {...props}>
-				{(pick) => (
-					<>
-						<div className="flex min-w-0 items-center gap-2 px-3 pt-2 pb-2.5">
-							<p className="flex min-w-0 flex-1 items-center gap-2 font-sans text-[12px]">
-								<span aria-hidden="true" className="size-2 flex-none rounded-full" style={{ background: DOT[ph] }} />
-								<span className="truncate text-fg">{label}</span>
-								{up != null && <span className="flex-none text-[11.5px] text-faint tabular-nums" title="The guest's uptime">up {fmtUptime(up)}</span>}
-							</p>
-							<div role="group" aria-label="Quick settings" className="flex flex-none items-center gap-1.5">
-								{tiles(pick)}
+		<BarPopover id="tb-cc" label="Control Center" width={CC_W} {...props}>
+			{(pick) => (
+				<>
+					{jauntOpen ? (
+						<>
+							<div className="flex min-w-0 items-center gap-2 px-3 pt-2 pb-2.5">
+								<p className="flex min-w-0 flex-1 items-center gap-2 font-sans text-[12px]">
+									<span aria-hidden="true" className="size-2 flex-none rounded-full" style={{ background: DOT[ph] }} />
+									<span className="truncate text-fg">{label}</span>
+								</p>
+								<button id="tb-cc-back" type="button" className="tb-btn" onClick={() => setJauntOpen(false)} title="Back">
+									← Back
+								</button>
 							</div>
-						</div>
-						<Sep />
-						{apps.map((it) => <Item key={it.id} it={it} onPick={pick} />)}
-						<Sep />
-						{power.map((it) => it && <Item key={it.id ?? it.label} it={it} onPick={pick} />)}
-					</>
-				)}
-			</BarPopover>
-			{jauntOpen && (
-				<div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 backdrop-blur-sm" onClick={onClose}>
-					<div className="bg-ink/95 rounded-xl shadow-2xl w-[420px] max-w-[90vw] max-h-[90vh] overflow-y-auto p-4 text-fg" onClick={(e) => e.stopPropagation()}>
-						<JauntSettings onClose={() => setJauntOpen(false)} />
-					</div>
-				</div>
+							<Sep />
+							<JauntSettings onClose={() => setJauntOpen(false)} />
+						</>
+					) : (
+						<>
+							<div className="flex min-w-0 items-center gap-2 px-3 pt-2 pb-2.5">
+								<p className="flex min-w-0 flex-1 items-center gap-2 font-sans text-[12px]">
+									<span aria-hidden="true" className="size-2 flex-none rounded-full" style={{ background: DOT[ph] }} />
+									<span className="truncate text-fg">{label}</span>
+									{up != null && <span className="flex-none text-[11.5px] text-faint tabular-nums" title="The guest's uptime">up {fmtUptime(up)}</span>}
+								</p>
+								<div role="group" aria-label="Quick settings" className="flex flex-none items-center gap-1.5">
+									{tiles(pick)}
+								</div>
+							</div>
+							<Sep />
+							{apps.map((it) => <Item key={it.id} it={it} onPick={pick} />)}
+							<Sep />
+							{power.map((it) => it && <Item key={it.id ?? it.label} it={it} onPick={pick} />)}
+						</>
+					)}
+				</>
 			)}
-		</>
+		</BarPopover>
 	);
 }
