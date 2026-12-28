@@ -323,12 +323,16 @@ function JauntSettings({ onClose }: { onClose: () => void }) {
 				<input type="password" value={token} onChange={(e) => setToken(e.target.value)}
 					placeholder="••••••••" className="w-full text-xs border rounded px-1 py-1" />
 			</JauntRow>
-			<JauntRow label="Connection">
-				<div className="flex items-center gap-2">
-					<JauntActionBtn label="Test connection" onClick={testConnection} disabled={!token} />
-					<JauntActionBtn label="Load config" onClick={loadConfig} disabled={configLoading} className="text-[10px] py-1" />
-				</div>
-			</JauntRow>
+			<div className="px-3 py-2 flex items-center gap-2">
+				<button type="button" onClick={testConnection} disabled={!token}
+					className="text-left py-1.5 text-sm hover:bg-black/5 rounded flex-1">
+					Test connection
+				</button>
+				<button type="button" onClick={loadConfig} disabled={configLoading}
+					className="text-left py-1.5 text-xs hover:bg-black/5 rounded px-2">
+					Load config
+				</button>
+			</div>
 			{status && <div className="px-3 py-1 text-[11px]" style={{ color: "var(--color-ok)" }}>{status}</div>}
 			{error && <div className="px-3 py-1 text-[11px]" style={{ color: "var(--color-err)" }}>{error}</div>}
 			<div className="px-3 py-1 text-[10px] text-faint">config: {configStatus ?? "—"}{configLoading ? " loading…" : ""}</div>
