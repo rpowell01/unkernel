@@ -53,7 +53,6 @@ import { isVisible, useWm } from "../wm.ts";
 import { openAbout } from "./About.tsx";
 import { jauntInit, type JauntMachine } from "../jaunt-integration.ts";
 import { DisplayIcon, FullscreenIcon, LayersIcon, LogIcon, PauseIcon, PlayIcon, RebootIcon, ShuffleIcon, Triangle } from "./icons.tsx";
-import { jauntInit, type JauntMachine } from "../jaunt-integration.ts";
 import { menuKeys } from "./KeyHint.tsx";
 import type { MenuEntry, MenuItem } from "./Menu.tsx";
 
