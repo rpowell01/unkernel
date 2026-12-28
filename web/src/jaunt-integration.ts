@@ -58,8 +58,8 @@ export async function jauntInit(opts: {
       shaderWasm: "/kwvk-naga.wasm",
       load: async () => {
         const [host, shader] = await Promise.all([
-          import("/js/core/vk-host.ts"),
-          import("/js/core/vk-shader.ts")
+          import("../../js/core/vk-host.ts"),
+          import("../../js/core/vk-shader.ts")
         ]);
         return { VkRenderer: host.VkRenderer, loadVkShader: shader.loadVkShader };
       },
