@@ -86,6 +86,7 @@ import { PortsItem, PortsPanel } from "./applets/Ports.tsx";
 import { SerialItem, SerialPanel } from "./applets/Serial.tsx";
 import { TransfersItem, TransfersPanel } from "./applets/Transfers.tsx";
 import { UsbItem, UsbPanel } from "./applets/Usb.tsx";
+import { jauntInit, type JauntMachine } from "../jaunt-integration.ts";
 import { BootSlot } from "./BootIndicator.tsx";
 import { ControlCenter, type CcClose, type PopoverProps } from "./ControlCenter.tsx";
 import { ControlIcon, ErrIcon, Mark, MetaIcon } from "./icons.tsx";
@@ -183,7 +184,96 @@ const CC = "cc";
 /** The popovers (ControlCenter.tsx BarPopover: the Control Center and the applets' panels) carry data-tb-pop. */
 const POPS = "[data-tb-pop]";
 
-/** The current app's icon: a 16 px rounded square in the app's colours with its icon in white (as unkernel's mark), or the bare icon. */
+/** Jaunt checkpoint/restore button in the top bar. */
+function JauntButton() {
+	const [open, setOpen] = useState<boolean>(false);
+	const [machine, setMachine] = useState<JauntMachine | null>(null);
+	const [error, setError] = useState<string | null>(null);
+	const [link, setLink] = useState<string | null>(null);
+	const [restoreLink, setRestoreLink] = useState<string>("");
+
+	const initJaunt = async () => {
+		if (machine) return;
+		try {
+			const m = await jauntInit({
+				owner: "default",
+				token: import.meta.env.VITE_JAUNT_TOKEN || "",
+				cpus: 1,
+				memMiB: 512,
+			});
+			setMachine(m);
+		} catch (e: any) {
+			setError(e?.message || "Jaunt init failed");
+		}
+	};
+
+	const doSave = async () => {
+		if (!machine) return;
+		try {
+			const result = await machine.save({ label: `checkpoint-${Date.now()}` });
+			setLink(result.link);
+		} catch (e: any) {
+			setError(e?.message || "Save failed");
+		}
+	};
+
+	const doRestore = async () => {
+		if (!restoreLink) return;
+		try {
+			const m = await jauntInit({
+				owner: "default",
+				token: import.meta.env.VITE_JAUNT_TOKEN || "",
+				cpus: 1,
+				memMiB: 512,
+			});
+			setMachine(m);
+			await m.restore(restoreLink);
+		} catch (e: any) {
+			setError(e?.message || "Restore failed");
+		}
+	};
+
+	return (
+		<>
+			<BarButton id="tb-jaunt" title="Jaunt checkpoint/restore" label="Jaunt" onClick={() => { setOpen(!open); if (!machine && !error) void initJaunt(); }}
+				className="text-jaunt">
+				🔖
+			</BarButton>
+			{open && (
+				<div id="tb-jaunt-panel" className="absolute right-0 top-[--tb-h] mt-1 w-64 bg-white/95 backdrop-blur border border-white/30 rounded-lg shadow-2xl p-3 z-50">
+					{h2 => <h2 className="text-sm font-semibold mb-2">Jaunt</h2>}
+					{error && <div className="text-err text-xs mb-2">{error}</div>}
+					{machine ? (
+						<>
+							<button onClick={doSave} className="w-full text-left py-1.5 text-sm hover:bg-black/5 rounded">
+								💾 Save checkpoint
+							</button>
+							{link && (
+								<div className="mt-2">
+									<label className="text-xs block mb-1">Checkpoint link:</label>
+									<input type="text" value={link} readOnly className="w-full text-xs border rounded px-1 py-1" onClick={(e) => e.target.select()} />
+									<button onClick={() => navigator.clipboard.writeText(link || "")} className="text-xs ml-1">Copy</button>
+								</div>
+							)}
+						</>
+					) : (
+						<button onClick={doSave} className="w-full text-left py-1.5 text-sm hover:bg-black/5 rounded text-dim">
+							💾 Save checkpoint (init required)
+						</button>
+					)}
+					<div className="mt-3 pt-2 border-t border-white/20">
+						<label className="text-xs block mb-1">Restore from link:</label>
+						<input type="text" value={restoreLink} onChange={(e) => setRestoreLink(e.target.value)}
+							placeholder="https://.../m/m_..." className="w-full text-xs border rounded px-1 py-1" />
+						<button onClick={doRestore} className="w-full text-left py-1.5 text-sm hover:bg-black/5 rounded mt-1">
+							📥 Restore
+						</button>
+					</div>
+				</div>
+			)}
+		</>
+	);
+}
 function AppIcon({ meta }: { meta: WmWindow["meta"] }) {
 	if (!meta.colors) return <MetaIcon meta={meta} size={15} />;
 	return (
@@ -324,6 +414,7 @@ export function TopBar() {
 					</BarButton>
 				)}
 				{APPLETS.map(({ id, Item }) => <Item key={id} open={pop?.view === id} onToggle={(kb) => toggle(id, kb)} />)}
+				<JauntButton />
 				<button id="tb-status" type="button" title={ccOn ? undefined : `Control Center: ${label}`}
 					aria-label={`Control Center: ${label}`} aria-haspopup="dialog" aria-expanded={ccOn} aria-controls={ccOn ? "tb-cc" : undefined}
 					data-pop="" className={`tb-btn ${suspended ? "text-ok!" : ""}`}
