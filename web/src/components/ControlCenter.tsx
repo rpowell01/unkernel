@@ -394,7 +394,13 @@ export function ControlCenter(props: PopoverProps) {
 								</div>
 							</div>
 							<Sep />
-							{apps.map((it) => <Item key={it.id} it={it} onPick={pick} />)}
+							{apps.map((it) => it.id === "tb-cc-jaunt" ? (
+								<button key={it.id} type="button" onClick={() => setJauntOpen(true)}
+									className="mx-1 flex items-center gap-2.5 rounded-lg px-2 py-2 text-left text-[12.5px] text-muted enabled:hover:bg-ink/10 enabled:hover:text-fg focus-visible:bg-ink/10 focus-visible:text-fg focus-visible:outline-none disabled:opacity-40 pointer-coarse:py-3">
+									<span aria-hidden="true" className="inline-flex w-[13px] flex-none justify-center">{it.icon}</span>
+									<span className="truncate">{it.label}</span>
+								</button>
+							) : <Item key={it.id} it={it} onPick={pick} />)}
 							<Sep />
 							{power.map((it) => it && <Item key={it.id ?? it.label} it={it} onPick={pick} />)}
 						</>
