@@ -211,6 +211,7 @@ function JauntSettings({ onClose }: { onClose: () => void }) {
 
 	const loadConfig = async () => {
 		setConfigLoading(true);
+		setConfigStatus("step1: start");
 		try {
 			// Try build-time define first, then runtime endpoint, then import.meta.env.
 			const buildApi = typeof __VITE_JAUNT_API__ !== "undefined" ? __VITE_JAUNT_API__ : "";
@@ -218,15 +219,21 @@ function JauntSettings({ onClose }: { onClose: () => void }) {
 			const metaApi = typeof import.meta.env !== "undefined" && import.meta.env.VITE_JAUNT_API ? String(import.meta.env.VITE_JAUNT_API) : "";
 			const metaToken = typeof import.meta.env !== "undefined" && import.meta.env.VITE_JAUNT_TOKEN ? String(import.meta.env.VITE_JAUNT_TOKEN) : "";
 
+			setConfigStatus(`step2: buildApi="${buildApi}" metaApi="${metaApi}" api="${api}"`);
 			if (!api && buildApi) { setApi(buildApi); setConfigStatus("build"); }
 			if (!token && buildToken) { setToken(buildToken); }
 			if (!api && metaApi) { setApi(metaApi); setConfigStatus("meta"); }
 			if (!token && metaToken) { setToken(metaToken); }
 
 			// Fall back to the server runtime endpoint.
+			setConfigStatus("step3: fetching");
 			const res = await fetch("/api/jaunt-config", { cache: "no-store" });
+			setConfigStatus(`step4: res.ok=${res.ok} status=${res.status}`);
 			if (res.ok) {
-				const { apiUrl, token: cfgToken } = await res.json();
+				const data = await res.json();
+				setConfigStatus(`step5: data=${JSON.stringify(data)}`);
+				const { apiUrl, token: cfgToken } = data;
+				setConfigStatus(`step6: apiUrl="${apiUrl}" cfgToken="${cfgToken}" api="${api}" token="${token}"`);
 				if (!api && apiUrl) { setApi(apiUrl); setConfigStatus("runtime"); }
 				if (!token && cfgToken) { setToken(cfgToken); }
 			} else {
