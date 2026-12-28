@@ -43,8 +43,7 @@ WORKDIR /app
 # Copy built output from builder
 COPY --from=builder /app/web/.output ./.output
 COPY --from=builder /app/web/public ./public
-COPY --from=builder /app/web/node_modules ./node_modules
-COPY --from=builder /app/server/node_modules ./server/node_modules
+COPY --from=builder /app/node_modules ./node_modules
 
 # Copy local kernel assets for serving from our own origin
 COPY --from=builder /app/web/vendor/build/bundle ./vendor/build/bundle
