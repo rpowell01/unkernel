@@ -207,6 +207,19 @@ function JauntSettings({ onClose }: { onClose: () => void }) {
 	const [restoreLink, setRestoreLink] = useState<string>("");
 
 	useEffect(() => {
+		// Pre-populate from the server's runtime config (Coolify runtime env
+		// vars) when the build-time define values are empty.
+		async function loadConfig() {
+			try {
+				const res = await fetch("/api/jaunt-config");
+				if (res.ok) {
+					const { apiUrl, token: cfgToken } = await res.json();
+					if (!api && apiUrl) setApi(apiUrl);
+					if (!token && cfgToken) setToken(cfgToken);
+				}
+			} catch {} // best-effort; the endpoint may not exist in dev
+		}
+		void loadConfig();
 		if (token && !machine && !error) void init();
 	}, []);
 

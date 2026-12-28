@@ -275,6 +275,9 @@ export default defineConfig({
 				// The images on the Node server (the dev server answers them in
 				// kernelPlugin() before Nitro sees them; Vercel's CDN serves them).
 				{ route: "/distros/**", handler: "./server/distros.ts" },
+				// Jaunt runtime config: API URL and owner token from the server's
+				// runtime environment (Coolify sets these as runtime env vars).
+				{ route: "/api/jaunt-config", handler: "./server/jaunt-config.ts" },
 			],
 			hooks: {
 				compiled(n) { output = { dir: n.options.output.dir, publicDir: n.options.output.publicDir, preset: n.options.preset }; },
