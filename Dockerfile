@@ -2,10 +2,9 @@ FROM node:24-alpine AS builder
 
 WORKDIR /app
 
-# Install pnpm, curl, and jaunt server (Alpine doesn't include curl by default)
+# Install pnpm and curl (Alpine doesn't include curl by default)
 RUN npm install -g pnpm@12.14.0 && \
-    apk add --no-cache curl && \
-    npm install -g @jauntsh/server@0.1.0
+    apk add --no-cache curl
 
 # Copy workspace files and source code (web subpackage)
 COPY . ./
