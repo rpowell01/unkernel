@@ -5,7 +5,7 @@
 // connection and save/checkpoint/restore the running guest.
 
 import { useState } from "react";
-import { jauntInit, type JauntMachine } from "./jaunt-integration.ts";
+import { jauntInit, type JauntMachine } from "../jaunt-integration.ts";
 import { useStore } from "../store.ts";
 
 /** A settings row: label, input, and an optional right-side button. */
