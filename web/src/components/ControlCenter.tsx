@@ -207,11 +207,11 @@ function JauntSettings({ onClose }: { onClose: () => void }) {
 	const [restoreLink, setRestoreLink] = useState<string>("");
 
 	const [configStatus, setConfigStatus] = useState<string | null>(null);
+	const [configLoading, setConfigLoading] = useState(false);
 
-	useEffect(() => {
-		// Pre-populate from the server's runtime config (Coolify runtime env
-		// vars) when the build-time define values are empty.
-		async function loadConfig() {
+	const loadConfig = async () => {
+		setConfigLoading(true);
+		try {
 			// Try build-time define first, then runtime endpoint, then import.meta.env.
 			const buildApi = typeof __VITE_JAUNT_API__ !== "undefined" ? __VITE_JAUNT_API__ : "";
 			const buildToken = typeof __VITE_JAUNT_TOKEN__ !== "undefined" ? __VITE_JAUNT_TOKEN__ : "";
@@ -224,19 +224,22 @@ function JauntSettings({ onClose }: { onClose: () => void }) {
 			if (!token && metaToken) { setToken(metaToken); }
 
 			// Fall back to the server runtime endpoint.
-			try {
-				const res = await fetch("/api/jaunt-config", { cache: "no-store" });
-				if (res.ok) {
-					const { apiUrl, token: cfgToken } = await res.json();
-					if (!api && apiUrl) { setApi(apiUrl); setConfigStatus("runtime"); }
-					if (!token && cfgToken) { setToken(cfgToken); }
-				} else {
-					setConfigStatus(`http ${res.status}`);
-				}
-			} catch (e: any) {
-				setConfigStatus(`fetch error: ${e?.message || String(e)}`);
+			const res = await fetch("/api/jaunt-config", { cache: "no-store" });
+			if (res.ok) {
+				const { apiUrl, token: cfgToken } = await res.json();
+				if (!api && apiUrl) { setApi(apiUrl); setConfigStatus("runtime"); }
+				if (!token && cfgToken) { setToken(cfgToken); }
+			} else {
+				setConfigStatus(`http ${res.status}`);
 			}
+		} catch (e: any) {
+			setConfigStatus(`fetch error: ${e?.message || String(e)}`);
+		} finally {
+			setConfigLoading(false);
 		}
+	};
+
+	useEffect(() => {
 		void loadConfig();
 		if (token && !machine && !error) void init();
 	}, []);
@@ -321,11 +324,14 @@ function JauntSettings({ onClose }: { onClose: () => void }) {
 					placeholder="••••••••" className="w-full text-xs border rounded px-1 py-1" />
 			</JauntRow>
 			<JauntRow label="Connection">
-				<JauntActionBtn label="Test connection" onClick={testConnection} disabled={!token} />
+				<div className="flex items-center gap-2">
+					<JauntActionBtn label="Test connection" onClick={testConnection} disabled={!token} />
+					<JauntActionBtn label="Load config" onClick={loadConfig} disabled={configLoading} className="text-[10px] py-1" />
+				</div>
 			</JauntRow>
 			{status && <div className="px-3 py-1 text-[11px]" style={{ color: "var(--color-ok)" }}>{status}</div>}
 			{error && <div className="px-3 py-1 text-[11px]" style={{ color: "var(--color-err)" }}>{error}</div>}
-			{configStatus && <div className="px-3 py-1 text-[10px] text-faint">config: {configStatus}</div>}
+			<div className="px-3 py-1 text-[10px] text-faint">config: {configStatus ?? "—"}{configLoading ? " loading…" : ""}</div>
 			<div className="px-3 pt-2">
 				<h3 className="text-xs font-semibold mb-1">Guest checkpoint</h3>
 				<JauntActionBtn label="Save checkpoint" onClick={doSave} disabled={!machine} />
