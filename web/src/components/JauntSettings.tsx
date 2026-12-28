@@ -36,16 +36,16 @@ export function JauntSettings({ onClose }: { onClose: () => void }) {
 	const [error, setError] = useState<string | null>(null);
 	const [status, setStatus] = useState<string | null>(null);
 	const [link, setLink] = useState<string | null>(null);
-
 	const [restoreLink, setRestoreLink] = useState<string>("");
 
-	const init = async () => {
+	const init = async (useApi?: string, useToken?: string) => {
 		if (machine) return;
 		try {
 			setStatus("Initializing…");
 			const m = await jauntInit({
 				owner: "default",
-				token: token || undefined,
+				token: useToken || token || undefined,
+				apiUrl: useApi || api || undefined,
 				cpus: 1,
 				memMiB: 512,
 			});
@@ -64,6 +64,7 @@ export function JauntSettings({ onClose }: { onClose: () => void }) {
 			const m = await jauntInit({
 				owner: "default",
 				token: token || undefined,
+				apiUrl: api || undefined,
 				cpus: 1,
 				memMiB: 512,
 			});
@@ -92,7 +93,7 @@ export function JauntSettings({ onClose }: { onClose: () => void }) {
 		if (!machine) return;
 		try {
 			setStatus("Restoring…");
-			await machine.restore(link || "");
+			await machine.restore(restoreLink);
 			setStatus("Restored");
 		} catch (e: any) {
 			setError(e?.message || "Restore failed");
@@ -110,7 +111,7 @@ export function JauntSettings({ onClose }: { onClose: () => void }) {
 			</div>
 			<Row label="API URL">
 				<input type="text" value={api} onChange={(e) => setApi(e.target.value)}
-					placeholder="http://localhost:8787" className="w-full text-xs border rounded px-1 py-1" />
+					placeholder="https://unkernel.sslip.mywire.org:8787" className="w-full text-xs border rounded px-1 py-1" />
 			</Row>
 			<Row label="Owner token">
 				<input type="text" value={token} onChange={(e) => setToken(e.target.value)}

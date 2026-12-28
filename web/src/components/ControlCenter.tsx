@@ -191,6 +191,7 @@ export function ControlCenter(props: PopoverProps) {
 	const random = useDesktop((s) => s.prefs.wallpaper.kind === "random");
 	const rolling = useDesktop((s) => s.pending === "random");
 	const [jauntOpen, setJauntOpen] = useState(false);
+	const [ccOpen, setCcOpen] = useState(true);
 
 	const up = ph === "running" || ph === "held" || ph === "suspending" ? st.guest?.raw.uptime ?? null : null;
 	const tiles = (pick: (it: MenuItem) => void): ReactNode[] => {
@@ -245,7 +246,13 @@ export function ControlCenter(props: PopoverProps) {
 					</>
 				)}
 			</BarPopover>
-			{jauntOpen && <JauntSettings onClose={() => setJauntOpen(false)} />}
+			{jauntOpen && (
+				<div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 backdrop-blur-sm" onClick={onClose}>
+					<div className="bg-ink/95 rounded-xl shadow-2xl w-[420px] max-w-[90vw] max-h-[90vh] overflow-y-auto p-4 text-fg" onClick={(e) => e.stopPropagation()}>
+						<JauntSettings onClose={() => setJauntOpen(false)} />
+					</div>
+				</div>
+			)}
 		</>
 	);
 }

@@ -38,6 +38,7 @@ const JAUNT_TOKEN = (typeof __VITE_JAUNT_TOKEN__ !== "undefined" ? __VITE_JAUNT_
 export async function jauntInit(opts: {
   owner: string;
   token?: string;
+  apiUrl?: string;
   cpus?: number;
   memMiB?: number;
   distro?: string;
@@ -47,6 +48,7 @@ export async function jauntInit(opts: {
   worker?: boolean;
 }): Promise<JauntMachine> {
   const token = opts.token || JAUNT_TOKEN;
+  const apiUrl = opts.apiUrl || JAUNT_API;
   if (!token) {
     throw new Error("Jaunt owner token is required. Set VITE_JAUNT_TOKEN environment variable.");
   }
@@ -78,7 +80,7 @@ export async function jauntInit(opts: {
 
   // Create jaunt instance
   const jaunt = new Jaunt({
-    apiUrl: JAUNT_API,
+    apiUrl: apiUrl,
     token: token,
     createKernel: (opts: CreateKernelOptions) => createKernelOn(platform, opts),
     kernel,
