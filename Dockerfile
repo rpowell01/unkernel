@@ -6,6 +6,10 @@ WORKDIR /app
 RUN npm install -g pnpm@12.14.0 && \
     apk add --no-cache curl
 
+# Accept jaunt build-time env vars (Coolify passes these as build args)
+ARG VITE_JAUNT_API
+ARG VITE_JAUNT_TOKEN
+
 # Copy workspace files and source code (web subpackage)
 COPY . ./
 
@@ -33,6 +37,9 @@ ENV KW_SKIP_ABI_CHECK=1
 ENV KW_LOCAL=1
 ENV KW_KERNEL=vendor/build/bundle/unkernel.wasm
 ENV KW_DISTROS=vendor/build/distro
+# Pass jaunt env vars to Vite build (define plugin reads process.env)
+ENV VITE_JAUNT_API=${VITE_JAUNT_API}
+ENV VITE_JAUNT_TOKEN=${VITE_JAUNT_TOKEN}
 RUN pnpm --filter unkernel-web build
 
 # Production stage
