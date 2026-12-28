@@ -29,8 +29,8 @@ if command -v jaunt >/dev/null 2>&1; then
   JAUNT_SERVER_PATH="jaunt"
 elif [ -d "node_modules/.bin/jaunt" ]; then
   JAUNT_SERVER_PATH="node_modules/.bin/jaunt"
-elif [ -f "/home/russ/code/jaunt/packages/server/dist/main.js" ]; then
-  JAUNT_SERVER_PATH="/home/russ/code/jaunt/packages/server/dist/main.js"
+elif [ -f "/app/server/dist/main.js" ]; then
+  JAUNT_SERVER_PATH="node /app/server/dist/main.js"
 fi
 
 if [ -z "$JAUNT_SERVER_PATH" ]; then
