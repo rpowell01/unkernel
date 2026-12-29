@@ -435,10 +435,31 @@ function JauntSettings({ onClose }: { onClose: () => void }) {
 	const doRollback = async (label: string) => {
 		if (!machine) return;
 		// Rollback requires a kernel to restore to — a reconnected machine
-		// (no full init) has no kernel, so rollback cannot proceed.
+		// (no full init) has no kernel, so create a new machine first.
 		if (!machine.kernel) {
-			setError("Rollback requires a full machine init — close and reopen the dialog to create a new machine, then try again.");
-			setStatus(null);
+			setStatus("Creating new machine…");
+			setMachine(null);
+			machineRef.current = null;
+			await init();
+			const newMachine = machineRef.current;
+			if (!newMachine || !newMachine.kernel) {
+				setError("Failed to create machine for rollback");
+				setStatus(null);
+				return;
+			}
+			try {
+				setStatus("Rolling back…");
+				await newMachine.rollback({ label });
+				setStatus("Rolled back");
+				void doListCheckpoints();
+			} catch (e: any) {
+				if (e?.message?.includes("active lease")) {
+					setError("Rollback blocked: active lease. Click 'Stop machine' to release the lease, then try again.");
+				} else {
+					setError(e?.message || "Rollback failed");
+				}
+				setStatus(null);
+			}
 			return;
 		}
 		try {
@@ -447,7 +468,13 @@ function JauntSettings({ onClose }: { onClose: () => void }) {
 			setStatus("Rolled back");
 			void doListCheckpoints();
 		} catch (e: any) {
-			setError(e?.message?.includes("get") ? "Rollback failed: the machine may need to be restarted. Close and reopen the Jaunt dialog to create a fresh machine, then try again." : e?.message || "Rollback failed");
+			if (e?.message?.includes("active lease")) {
+				setError("Rollback blocked: active lease. Click 'Stop machine' to release the lease, then try again.");
+			} else if (e?.message?.includes("get")) {
+				setError("Rollback failed: the machine may need to be restarted. Close and reopen the Jaunt dialog to create a fresh machine, then try again.");
+			} else {
+				setError(e?.message || "Rollback failed");
+			}
 			setStatus(null);
 		}
 	};
