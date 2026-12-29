@@ -417,7 +417,7 @@ function JauntSettings({ onClose }: { onClose: () => void }) {
 				<h3 className="text-xs font-semibold mb-1">Guest Checkpoints / Share Links</h3>
 				<JauntActionBtn label="Save checkpoint" onClick={doSave} disabled={!machine} title="Create a lease-tied checkpoint (link only works while this machine is running)" />
 				<JauntActionBtn label="List checkpoints" onClick={doListCheckpoints} disabled={!machine} title="Show all saved checkpoints with links and types" />
-				<JauntActionBtn label="Create share link" onClick={doShare} disabled={!machine} title="Create an independent share link for the latest checkpoint (works after this tab closes)" />
+				<JauntActionBtn label="Create share link" onClick={doShare} disabled={!machine || checkpoints.length === 0} title="Create an independent share link for the latest checkpoint (works after this tab closes). Save a checkpoint first." />
 				<JauntActionBtn label="Stop machine" onClick={doStop} disabled={!machine} title="Release the writer lease and stop the guest" />
 				{link && (
 					<div className="mt-1 px-1">
