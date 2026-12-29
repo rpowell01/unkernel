@@ -406,6 +406,11 @@ function JauntSettings({ onClose }: { onClose: () => void }) {
 		if (!machine) return;
 		try {
 			setStatus("Stopping machine…");
+			// Release the Jaunt server lease explicitly — machine.stop() stops
+			// the kernel but does not always release the server-side lease.
+			try {
+				await machine.jaunt.release(machine.machine.id, machine.machine.leaseId);
+			} catch {} // ignore if already released
 			await machine.stop();
 			setStatus("Machine stopped — lease released");
 		} catch (e: any) {
@@ -437,12 +442,18 @@ function JauntSettings({ onClose }: { onClose: () => void }) {
 		if (!machine) return;
 		try {
 			setStatus("Rolling back…");
+			// Release any existing server-side lease before rollback so the
+			// rollback can take a fresh lease. machine.stop() stops the kernel
+			// but does not always release the Jaunt server lease.
+			try {
+				await machine.jaunt.release(machine.machine.id, machine.machine.leaseId);
+			} catch {} // ignore if already released
 			await machine.rollback({ label });
 			setStatus("Rolled back");
 			void doListCheckpoints();
 		} catch (e: any) {
 			if (e?.message?.includes("active lease")) {
-				setError("Rollback blocked: active lease. Click 'Stop machine' to release the lease, then try again.");
+				setError("Rollback blocked: active lease. Close and reopen the Jaunt dialog to create a fresh machine, then try again.");
 			} else if (e?.message?.includes("get")) {
 				setError("Rollback failed: the machine may need to be restarted. Close and reopen the Jaunt dialog to create a fresh machine, then try again.");
 			} else {
