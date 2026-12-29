@@ -407,8 +407,6 @@ function JauntSettings({ onClose }: { onClose: () => void }) {
 		try {
 			setStatus("Stopping machine…");
 			await machine.stop();
-			setMachine(null);
-			machineRef.current = null;
 			setStatus("Machine stopped — lease released");
 		} catch (e: any) {
 			setError(e?.message || "Stop failed");
