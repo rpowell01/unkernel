@@ -211,6 +211,7 @@ function JauntSettings({ onClose }: { onClose: () => void }) {
 	const [restoreLink, setRestoreLink] = useState<string>("");
 	const [checkpoints, setCheckpoints] = useState<{ label: string; seq: number; link: string; type: string }[]>([]);
 	const [shareExpiresInMs, setShareExpiresInMs] = useState<string>("");
+	const [checkpointName, setCheckpointName] = useState<string>("");
 
 	const [configStatus, setConfigStatus] = useState<string | null>(null);
 	const [configLoading, setConfigLoading] = useState(false);
@@ -358,10 +359,11 @@ function JauntSettings({ onClose }: { onClose: () => void }) {
 			}
 			try {
 				setStatus("Saving checkpoint…");
-				const result = await newMachine.save({ label: `checkpoint-${Date.now()}` });
+				const result = await newMachine.save({ label: checkpointName || `checkpoint-${Date.now()}` });
 				setLink(result.link);
 				setLinkType("save");
 				setStatus("Checkpoint saved (lease-tied)");
+				await doListCheckpoints();
 			} catch (e: any) {
 				setError(e?.message || "Save failed");
 				setStatus(null);
@@ -372,10 +374,11 @@ function JauntSettings({ onClose }: { onClose: () => void }) {
 			setStatus("Saving checkpoint…");
 			// machine.save() ties the link to the active writer lease — the link
 			// only works while the source machine stays running.
-			const result = await machine.save({ label: `checkpoint-${Date.now()}` });
+			const result = await machine.save({ label: checkpointName || `checkpoint-${Date.now()}` });
 			setLink(result.link);
 			setLinkType("save");
 			setStatus("Checkpoint saved (lease-tied)");
+			await doListCheckpoints();
 		} catch (e: any) {
 			setError(e?.message || "Save failed");
 			setStatus(null);
@@ -476,6 +479,12 @@ function JauntSettings({ onClose }: { onClose: () => void }) {
 					className="w-full text-xs border border-ink rounded px-1 py-1 bg-white/90"
 					style={{ minHeight: "24px", display: "block", borderColor: "var(--color-ink)" }} />
 			</JauntRow>
+			<JauntRow label="Checkpoint name">
+				<input id="jaunt-checkpoint-name" type="text" value={checkpointName} onChange={(e) => setCheckpointName(e.target.value)}
+					placeholder="checkpoint-1234567890"
+					className="w-full text-xs border border-ink rounded px-1 py-1 bg-white/90"
+					style={{ minHeight: "24px", display: "block", borderColor: "var(--color-ink)" }} />
+			</JauntRow>
 			<div className="px-3 py-2 flex items-center gap-2">
 				<button type="button" onClick={testConnection} disabled={!token}
 					className="text-left py-1.5 text-sm hover:bg-black/5 rounded flex-1">
@@ -525,7 +534,8 @@ function JauntSettings({ onClose }: { onClose: () => void }) {
 					<h3 className="text-xs font-semibold mb-1">Saved checkpoints</h3>
 					<ul className="space-y-1">
 						{checkpoints.map((cp) => (
-							<li key={cp.seq} className="flex items-center gap-2 px-1 py-1 text-xs border rounded bg-white/90">
+							<li key={cp.seq} className="flex items-center gap-2 px-1 py-1 text-xs border rounded bg-white/90"
+								title={cp.label}>
 								<span className="w-[60px] truncate">{cp.label}</span>
 								<span className="w-[16px] text-[10px] text-faint">#{cp.seq}</span>
 								<span className="w-[32px] text-[10px] text-faint">{cp.type}</span>
