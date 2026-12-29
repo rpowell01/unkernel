@@ -257,10 +257,19 @@ function JauntSettings({ onClose }: { onClose: () => void }) {
 						token,
 						apiUrl: api || undefined,
 					});
-					setMachine(m);
-					setStatus("Connected");
-					void doListCheckpoints();
-					return true;
+					// Verify the machine still exists on the server by listing checkpoints.
+					// If the machine was cleaned up (lease expired, server restarted),
+					// fall through to init() to create a new one.
+					try {
+						await doListCheckpoints();
+						setMachine(m);
+						setStatus("Connected");
+						return true;
+					} catch (e: any) {
+						setError(`Machine not found — creating new machine`);
+						setMachine(null);
+						return false;
+					}
 				}
 			} catch (e: any) {
 				// Reconnection failed — fall through to init() below
