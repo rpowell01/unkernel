@@ -15,7 +15,7 @@
 
 import { decodeSnapshot, encodeSnapshot, type KernelSnapshot } from "../../js/core/snapshot.ts";
 
-const SNAPSHOT_API = typeof __VITE_SNAPSHOT_API__ !== "undefined" ? __VITE_SNAPSHOT_API__ : "/api";
+const SNAPSHOT_API = typeof __VITE_SNAPSHOT_API__ !== "undefined" && __VITE_SNAPSHOT_API__ !== "" ? __VITE_SNAPSHOT_API__ : "/api";
 
 export interface SnapshotInfo {
 	id: string;
