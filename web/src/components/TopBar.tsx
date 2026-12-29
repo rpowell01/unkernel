@@ -185,7 +185,7 @@ const CC = "cc";
 const POPS = "[data-tb-pop]";
 
 /** Jaunt checkpoint/restore button in the top bar. */
-function JauntButton({ placement = "top" }: { placement?: "top" | "bottom" } = {}) {
+export function JauntButton({ placement = "top" }: { placement?: "top" | "bottom" } = {}) {
 	const [open, setOpen] = useState<boolean>(false);
 	const [machine, setMachine] = useState<JauntMachine | null>(null);
 	const [error, setError] = useState<string | null>(null);
