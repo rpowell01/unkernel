@@ -300,7 +300,7 @@ function JauntSettings({ onClose }: { onClose: () => void }) {
 	}, [machine]);
 
 	const init = async (useApi?: string, useToken?: string) => {
-		if (machine) return;
+		if (machineRef.current) return;
 		try {
 			setStatus("Initializing…");
 			const m = await jauntInit({
