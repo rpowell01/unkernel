@@ -267,11 +267,13 @@ function JauntSettings({ onClose }: { onClose: () => void }) {
 					try {
 						await m.checkpoints();
 						setMachine(m);
+						machineRef.current = m;
 						setStatus("Connected");
 						void doListCheckpoints();
 						return true;
 					} catch (e: any) {
 						setMachine(null);
+						machineRef.current = null;
 						return false;
 					}
 				}
@@ -309,6 +311,7 @@ function JauntSettings({ onClose }: { onClose: () => void }) {
 				memMiB: 512,
 			});
 			setMachine(m);
+			machineRef.current = m;
 			localStorage.setItem(STORAGE_KEY, m.machine.link);
 			setStatus("Connected");
 		} catch (e: any) {
@@ -329,6 +332,7 @@ function JauntSettings({ onClose }: { onClose: () => void }) {
 				memMiB: 512,
 			});
 			setMachine(m);
+			machineRef.current = m;
 			localStorage.setItem(STORAGE_KEY, m.machine.link);
 			setStatus("Connection OK");
 		} catch (e: any) {
@@ -344,6 +348,7 @@ function JauntSettings({ onClose }: { onClose: () => void }) {
 		if (!machine.kernel) {
 			setStatus("Creating new machine…");
 			setMachine(null);
+			machineRef.current = null;
 			await init();
 			const newMachine = machineRef.current;
 			if (!newMachine || !newMachine.kernel) {
@@ -400,6 +405,7 @@ function JauntSettings({ onClose }: { onClose: () => void }) {
 			setStatus("Stopping machine…");
 			await machine.stop();
 			setMachine(null);
+			machineRef.current = null;
 			setStatus("Machine stopped — lease released");
 		} catch (e: any) {
 			setError(e?.message || "Stop failed");
