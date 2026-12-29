@@ -247,7 +247,7 @@ export function SnapshotButton({ placement = "top" }: { placement?: "top" | "bot
 	return (
 		<>
 			<BarButton id="tb-snapshot" title="Snapshot checkpoint/restore" label="Snapshot" onClick={() => { setOpen(!open); if (!vm) void initVm(); }}
-				className="text-jaunt">
+				className="text-snapshot">
 				📸
 			</BarButton>
 			{open && (

@@ -7,16 +7,16 @@ import { S3Client, PutObjectCommand, GetObjectCommand } from "@aws-sdk/client-s3
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 const s3 = new S3Client({
-	endpoint: process.env.JAUNT_S3_ENDPOINT,
-	region: process.env.JAUNT_S3_REGION ?? "us-east-1",
+	endpoint: process.env.SNAPSHOT_S3_ENDPOINT,
+	region: process.env.SNAPSHOT_S3_REGION ?? "us-east-1",
 	credentials: {
-		accessKeyId: process.env.JAUNT_S3_ACCESS_KEY ?? "",
-		secretAccessKey: process.env.JAUNT_S3_SECRET_KEY ?? "",
+		accessKeyId: process.env.SNAPSHOT_S3_ACCESS_KEY ?? "",
+		secretAccessKey: process.env.SNAPSHOT_S3_SECRET_KEY ?? "",
 	},
 	forcePathStyle: true,
 });
 
-const BUCKET = process.env.JAUNT_S3_BUCKET ?? "jaunt-checkpoints";
+const BUCKET = process.env.SNAPSHOT_S3_BUCKET ?? "snapshots";
 
 // In-memory snapshot metadata (lost on server restart).
 const snapshots = new Map<string, { id: string; label: string; createdAt: string }>();

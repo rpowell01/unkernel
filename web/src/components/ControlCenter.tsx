@@ -178,8 +178,8 @@ export function BarPopover({ id, label, width, anchorId, kb, inside, onClose, ch
 	);
 }
 
-/** Jaunt settings row: label + input + optional right button. */
-function JauntRow({ label, children, right }: { label: string; children?: React.ReactNode; right?: React.ReactNode }) {
+/** Snapshot settings row: label + input + optional right button. */
+function SnapshotRow({ label, children, right }: { label: string; children?: React.ReactNode; right?: React.ReactNode }) {
 	return (
 		<div className="flex items-center gap-2 px-3 py-2 text-[12px]">
 			<span className="w-[110px] text-faint">{label}</span>
@@ -189,8 +189,8 @@ function JauntRow({ label, children, right }: { label: string; children?: React.
 	);
 }
 
-/** Jaunt settings action button. */
-function JauntActionBtn({ label, onClick, disabled, className = "", title }: { label: string; onClick: () => void; disabled?: boolean; className?: string; title?: string }) {
+/** Snapshot settings action button. */
+function SnapshotActionBtn({ label, onClick, disabled, className = "", title }: { label: string; onClick: () => void; disabled?: boolean; className?: string; title?: string }) {
 	return (
 		<button type="button" onClick={onClick} disabled={disabled} title={title}
 			className={`w-full text-left py-2 text-sm border border-ink rounded hover:bg-ink/5 disabled:opacity-50 disabled:hover:bg-transparent ${className}`}>
@@ -310,24 +310,24 @@ function SnapshotSettings({ onClose }: { onClose: () => void }) {
 					Capture and restore the running guest state using unkernel snapshots.
 				</p>
 			</div>
-			<JauntRow label="Snapshot API">
+			<SnapshotRow label="Snapshot API">
 				<input id="snapshot-api-url" type="text" value={api} onChange={(e) => setApi(e.target.value)}
 					placeholder="https://unkernel.sslip.mywire.org"
 					className="w-full text-xs border border-ink rounded px-1 py-1 bg-white/90"
 					style={{ minHeight: "24px", display: "block", borderColor: "var(--color-ink)" }} />
-			</JauntRow>
-			<JauntRow label="Access token">
+			</SnapshotRow>
+			<SnapshotRow label="Access token">
 				<input id="snapshot-owner-token" type="password" value={token} onChange={(e) => setToken(e.target.value)}
 					placeholder="••••••••"
 					className="w-full text-xs border border-ink rounded px-1 py-1 bg-white/90"
 					style={{ minHeight: "24px", display: "block", borderColor: "var(--color-ink)" }} />
-			</JauntRow>
-			<JauntRow label="Snapshot name">
+			</SnapshotRow>
+			<SnapshotRow label="Snapshot name">
 				<input id="snapshot-name" type="text" value={snapshotName} onChange={(e) => setSnapshotName(e.target.value)}
 					placeholder="my-checkpoint"
 					className="w-full text-xs border border-ink rounded px-1 py-1 bg-white/90"
 					style={{ minHeight: "24px", display: "block", borderColor: "var(--color-ink)" }} />
-			</JauntRow>
+			</SnapshotRow>
 			<div className="px-3 py-2 flex items-center gap-2">
 				<button type="button" onClick={init} disabled={!!vm}
 					className="text-left py-1.5 text-sm hover:bg-black/5 rounded flex-1">
@@ -342,8 +342,8 @@ function SnapshotSettings({ onClose }: { onClose: () => void }) {
 			{error && <div className="px-3 py-1 text-[11px]" style={{ color: "var(--color-err)" }}>{error}</div>}
 			<div className="px-3 pt-2 border-t border-ink/10">
 				<h3 className="text-xs font-semibold mb-1">Snapshots</h3>
-				<JauntActionBtn label="Create snapshot" onClick={doSnapshot} disabled={!vm} title="Park the guest and save its full state (CPU, memory, devices)" />
-				<JauntActionBtn label="Refresh list" onClick={listSnapshots} disabled={!vm} title="Reload snapshot list from server" />
+				<SnapshotActionBtn label="Create snapshot" onClick={doSnapshot} disabled={!vm} title="Park the guest and save its full state (CPU, memory, devices)" />
+				<SnapshotActionBtn label="Refresh list" onClick={listSnapshots} disabled={!vm} title="Reload snapshot list from server" />
 				{snapshots.length > 0 && (
 					<ul className="space-y-1 mt-2">
 						{snapshots.map((cp) => (
@@ -365,10 +365,10 @@ function SnapshotSettings({ onClose }: { onClose: () => void }) {
 				<h3 className="text-xs font-semibold mb-1">Restore from snapshot</h3>
 				<input type="text" value={restoreId} onChange={(e) => setRestoreId(e.target.value)}
 					placeholder="snapshot-id" className="w-full text-xs border rounded px-1 py-1" />
-				<JauntActionBtn label="Restore" onClick={doRestore} disabled={!restoreId} />
+				<SnapshotActionBtn label="Restore" onClick={doRestore} disabled={!restoreId} />
 			</div>
 			<div className="px-3 pt-2 pb-2">
-				<JauntActionBtn label="Close" onClick={onClose} className="w-full" />
+				<SnapshotActionBtn label="Close" onClick={onClose} className="w-full" />
 			</div>
 		</div>
 	);
@@ -389,7 +389,7 @@ export function ControlCenter(props: PopoverProps) {
 	const fs = useFullscreen();
 	const random = useDesktop((s) => s.prefs.wallpaper.kind === "random");
 	const rolling = useDesktop((s) => s.pending === "random");
-	const [jauntOpen, setJauntOpen] = useState(false);
+	const [snapshotOpen, setSnapshotOpen] = useState(false);
 
 	const up = ph === "running" || ph === "held" || ph === "suspending" ? st.guest?.raw.uptime ?? null : null;
 	const tiles = (pick: (it: MenuItem) => void): ReactNode[] => {
@@ -409,7 +409,7 @@ export function ControlCenter(props: PopoverProps) {
 	const apps: MenuItem[] = [
 		{ ...openItem(SETTINGS, openSettings)!, id: "tb-cc-settings" },
 		{ ...openItem(SYSTEM, () => openSection("status"))!, id: "tb-cc-system" },
-		{ id: "tb-cc-jaunt", label: "Jaunt checkpoint", icon: <span className="font-mono text-[10px]">🔖</span>, run: () => setJauntOpen(true) },
+		{ id: "tb-cc-snapshot", label: "Snapshot checkpoint", icon: <span className="font-mono text-[10px]">📸</span>, run: () => setSnapshotOpen(true) },
 		{ id: "tb-cc-log", label: "Kernel log", icon: <LogIcon />, keys: menuKeys("log"), run: () => openSection("log") },
 		{ id: "tb-cc-keys", label: "Keyboard shortcuts", icon: <span className="font-mono text-[10px]">{PREFIX_SHORT}</span>, keys: menuKeys("keys"), run: () => openSection("keys") },
 		{ id: "tb-cc-about", label: "About unkernel", icon: <Triangle />, keys: menuKeys("about"), run: openAbout },
@@ -426,19 +426,19 @@ export function ControlCenter(props: PopoverProps) {
 		<BarPopover id="tb-cc" label="Control Center" width={CC_W} {...props}>
 			{(pick) => (
 				<>
-					{jauntOpen ? (
+					{snapshotOpen ? (
 						<>
 							<div className="flex min-w-0 items-center gap-2 px-3 pt-2 pb-2.5">
 								<p className="flex min-w-0 flex-1 items-center gap-2 font-sans text-[12px]">
 									<span aria-hidden="true" className="size-2 flex-none rounded-full" style={{ background: DOT[ph] }} />
 									<span className="truncate text-fg">{label}</span>
 								</p>
-								<button id="tb-cc-back" type="button" className="tb-btn" onClick={() => setJauntOpen(false)} title="Back">
+								<button id="tb-cc-back" type="button" className="tb-btn" onClick={() => setSnapshotOpen(false)} title="Back">
 									← Back
 								</button>
 							</div>
 							<Sep />
-							<SnapshotSettings onClose={() => setJauntOpen(false)} />
+							<SnapshotSettings onClose={() => setSnapshotOpen(false)} />
 						</>
 					) : (
 						<>
@@ -453,8 +453,8 @@ export function ControlCenter(props: PopoverProps) {
 								</div>
 							</div>
 							<Sep />
-							{apps.map((it) => it.id === "tb-cc-jaunt" ? (
-								<button key={it.id} type="button" onClick={() => setJauntOpen(true)}
+							{apps.map((it) => it.id === "tb-cc-snapshot" ? (
+								<button key={it.id} type="button" onClick={() => setSnapshotOpen(true)}
 									className="mx-1 flex items-center gap-2.5 rounded-lg px-2 py-2 text-left text-[12.5px] text-muted enabled:hover:bg-ink/10 enabled:hover:text-fg focus-visible:bg-ink/10 focus-visible:text-fg focus-visible:outline-none disabled:opacity-40 pointer-coarse:py-3">
 									<span aria-hidden="true" className="inline-flex w-[13px] flex-none justify-center">{it.icon}</span>
 									<span className="truncate">{it.label}</span>

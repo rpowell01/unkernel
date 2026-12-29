@@ -10,7 +10,7 @@
 //   const bytes = await snapshotRestore(info.id);
 //
 // Requirements:
-// - S3-compatible bucket with credentials (JAUNT_S3_* env vars on the server)
+// - S3-compatible bucket with credentials (SNAPSHOT_S3_* env vars on the server)
 // - Browser with WebAssembly JSPI support
 
 import { decodeSnapshot, encodeSnapshot, type KernelSnapshot } from "../../js/core/snapshot.ts";
