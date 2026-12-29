@@ -203,10 +203,9 @@ function SnapshotActionBtn({ label, onClick, disabled, className = "", title }: 
  *  Uses unkernel's native vm.snapshot() API to capture and restore guest state.
  *  Snapshots are stored in S3-compatible storage via presigned URLs.
  */
-function SnapshotSettings({ onClose }: { onClose: () => void }) {
+function SnapshotSettings({ onClose, vm, setVm }: { onClose: () => void; vm: any; setVm: (vm: any) => void }) {
 	const [api, setApi] = useState(typeof __VITE_SNAPSHOT_API__ !== "undefined" ? __VITE_SNAPSHOT_API__ : "");
 	const [token, setToken] = useState(typeof __VITE_SNAPSHOT_TOKEN__ !== "undefined" ? __VITE_SNAPSHOT_TOKEN__ : "");
-	const [vm, setVm] = useState<any>(null);
 	const [error, setError] = useState<string | null>(null);
 	const [status, setStatus] = useState<string | null>(null);
 	const [snapshots, setSnapshots] = useState<SnapshotInfo[]>([]);
@@ -390,6 +389,7 @@ export function ControlCenter(props: PopoverProps) {
 	const random = useDesktop((s) => s.prefs.wallpaper.kind === "random");
 	const rolling = useDesktop((s) => s.pending === "random");
 	const [snapshotOpen, setSnapshotOpen] = useState(false);
+	const [snapshotVm, setSnapshotVm] = useState<any>(null);
 
 	const up = ph === "running" || ph === "held" || ph === "suspending" ? st.guest?.raw.uptime ?? null : null;
 	const tiles = (pick: (it: MenuItem) => void): ReactNode[] => {
@@ -438,7 +438,7 @@ export function ControlCenter(props: PopoverProps) {
 								</button>
 							</div>
 							<Sep />
-							<SnapshotSettings onClose={() => setSnapshotOpen(false)} />
+							<SnapshotSettings onClose={() => setSnapshotOpen(false)} vm={snapshotVm} setVm={setSnapshotVm} />
 						</>
 					) : (
 						<>

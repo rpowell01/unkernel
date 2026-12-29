@@ -24,9 +24,23 @@ export interface SnapshotInfo {
 	size: number;
 }
 
+/** Fetch with fallback: try configured API first, fall back to relative /api. */
+async function fetchSnapshot(url: string, options?: RequestInit): Promise<Response> {
+	const res = await fetch(url, { ...options, cache: "no-store" });
+	if (res.ok) return res;
+	// If the configured API URL fails (e.g. old jaunt.sslip.mywire.org host),
+	// fall back to relative URL on the current origin.
+	if (url.startsWith("http")) {
+		const relUrl = url.replace(/^https?:\/\/[^/]+/, "");
+		const res2 = await fetch(relUrl, { ...options, cache: "no-store" });
+		if (res2.ok) return res2;
+	}
+	return res;
+}
+
 /** List all snapshots stored on the server. */
 export async function snapshotList(): Promise<SnapshotInfo[]> {
-	const res = await fetch(`${SNAPSHOT_API}/snapshots`, { cache: "no-store" });
+	const res = await fetchSnapshot(`${SNAPSHOT_API}/snapshots`);
 	if (!res.ok) throw new Error(`Snapshot list failed: ${res.status}`);
 	const data = await res.json();
 	return data.snapshots || data;
@@ -34,7 +48,7 @@ export async function snapshotList(): Promise<SnapshotInfo[]> {
 
 /** Get a presigned PUT URL for uploading a new snapshot. Returns { id, url }. */
 export async function snapshotCreateUrl(label: string): Promise<{ id: string; url: string }> {
-	const res = await fetch(`${SNAPSHOT_API}/snapshots`, {
+	const res = await fetchSnapshot(`${SNAPSHOT_API}/snapshots`, {
 		method: "POST",
 		headers: { "content-type": "application/json" },
 		body: JSON.stringify({ label }),
@@ -45,7 +59,7 @@ export async function snapshotCreateUrl(label: string): Promise<{ id: string; ur
 
 /** Get a presigned GET URL for downloading a snapshot. */
 export async function snapshotGetUrl(id: string): Promise<string> {
-	const res = await fetch(`${SNAPSHOT_API}/snapshots/${id}/url`, { cache: "no-store" });
+	const res = await fetchSnapshot(`${SNAPSHOT_API}/snapshots/${id}/url`);
 	if (!res.ok) throw new Error(`Snapshot URL failed: ${res.status}`);
 	const { url } = await res.json();
 	return url;
