@@ -266,7 +266,6 @@ function JauntSettings({ onClose }: { onClose: () => void }) {
 						setStatus("Connected");
 						return true;
 					} catch (e: any) {
-						setError(`Machine not found — creating new machine`);
 						setMachine(null);
 						return false;
 					}
@@ -279,7 +278,8 @@ function JauntSettings({ onClose }: { onClose: () => void }) {
 		}
 		void (async () => {
 			const reconnected = await tryReconnect();
-			if (!reconnected && token && !machine && !error) {
+			if (!reconnected && token && !machine) {
+				setError(null);
 				void init();
 			}
 		})();
