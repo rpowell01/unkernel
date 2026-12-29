@@ -323,16 +323,16 @@ function JauntSettings({ onClose }: { onClose: () => void }) {
 				</p>
 			</div>
 			<JauntRow label="API URL">
-				<input type="text" value={api} onChange={(e) => setApi(e.target.value)}
+				<input id="jaunt-api-url" type="text" value={api} onChange={(e) => setApi(e.target.value)}
 					placeholder="https://unkernel.sslip.mywire.org:8787"
 					className="w-full text-xs border border-ink rounded px-1 py-1 bg-white/90"
-					style={{ minHeight: "24px", display: "block" }} />
+					style={{ minHeight: "24px", display: "block", borderColor: "var(--color-ink)" }} />
 			</JauntRow>
 			<JauntRow label="Owner token">
-				<input type="password" value={token} onChange={(e) => setToken(e.target.value)}
+				<input id="jaunt-owner-token" type="password" value={token} onChange={(e) => setToken(e.target.value)}
 					placeholder="••••••••"
 					className="w-full text-xs border border-ink rounded px-1 py-1 bg-white/90"
-					style={{ minHeight: "24px", display: "block" }} />
+					style={{ minHeight: "24px", display: "block", borderColor: "var(--color-ink)" }} />
 			</JauntRow>
 			<div className="px-3 py-2 flex items-center gap-2">
 				<button type="button" onClick={testConnection} disabled={!token}
