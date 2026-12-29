@@ -442,7 +442,11 @@ function JauntSettings({ onClose }: { onClose: () => void }) {
 			setStatus("Rolled back");
 			void doListCheckpoints();
 		} catch (e: any) {
-			setError(e?.message || "Rollback failed");
+			if (e?.message?.includes("active lease")) {
+				setError("Rollback blocked: the machine has an active lease from a previous session. Click 'Stop machine' to release the lease, then try again.");
+			} else {
+				setError(e?.message || "Rollback failed");
+			}
 			setStatus(null);
 		}
 	};
