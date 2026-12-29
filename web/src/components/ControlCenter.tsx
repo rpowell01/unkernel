@@ -286,11 +286,15 @@ function JauntSettings({ onClose }: { onClose: () => void }) {
 		if (!machine) return;
 		try {
 			setStatus("Saving checkpoint…");
-			const result = await machine.save({ label: `checkpoint-${Date.now()}` });
+			// machine.share() creates an independent, shareable copy that works
+			// even after the source tab is closed (expires after 7 days by default).
+			// machine.save() ties the link to the active writer lease, which is
+			// released when the source tab closes.
+			const result = await machine.share({ label: `checkpoint-${Date.now()}` });
 			setLink(result.link);
 			setStatus("Checkpoint saved");
 		} catch (e: any) {
-			setError(e?.message || "Save failed");
+			setError(e?.message || "Share failed");
 			setStatus(null);
 		}
 	};
