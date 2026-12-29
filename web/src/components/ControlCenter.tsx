@@ -202,6 +202,8 @@ function JauntSettings({ onClose }: { onClose: () => void }) {
 	const [api, setApi] = useState(typeof __VITE_JAUNT_API__ !== "undefined" ? __VITE_JAUNT_API__ : "");
 	const [token, setToken] = useState(typeof __VITE_JAUNT_TOKEN__ !== "undefined" ? __VITE_JAUNT_TOKEN__ : "");
 	const [machine, setMachine] = useState<JauntMachine | null>(null);
+	const machineRef = useRef<JauntMachine | null>(null);
+	useEffect(() => { machineRef.current = machine; }, [machine]);
 	const [error, setError] = useState<string | null>(null);
 	const [status, setStatus] = useState<string | null>(null);
 	const [link, setLink] = useState<string | null>(null);
@@ -343,11 +345,23 @@ function JauntSettings({ onClose }: { onClose: () => void }) {
 			setStatus("Creating new machine…");
 			setMachine(null);
 			await init();
-			if (!machine || !machine.kernel) {
+			const newMachine = machineRef.current;
+			if (!newMachine || !newMachine.kernel) {
 				setError("Failed to create machine for checkpoint");
 				setStatus(null);
 				return;
 			}
+			try {
+				setStatus("Saving checkpoint…");
+				const result = await newMachine.save({ label: `checkpoint-${Date.now()}` });
+				setLink(result.link);
+				setLinkType("save");
+				setStatus("Checkpoint saved (lease-tied)");
+			} catch (e: any) {
+				setError(e?.message || "Save failed");
+				setStatus(null);
+			}
+			return;
 		}
 		try {
 			setStatus("Saving checkpoint…");
@@ -404,7 +418,7 @@ function JauntSettings({ onClose }: { onClose: () => void }) {
 				link: cp.link || "",
 				type: cp.type || "save",
 			})));
-			setStatus(`Found ${checkpoints.length} checkpoint(s)`);
+			setStatus(`Found ${list.length} checkpoint(s)`);
 		} catch (e: any) {
 			setError(e?.message || "List failed");
 			setStatus(null);
