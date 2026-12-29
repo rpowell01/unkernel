@@ -204,7 +204,10 @@ function JauntSettings({ onClose }: { onClose: () => void }) {
 	const [error, setError] = useState<string | null>(null);
 	const [status, setStatus] = useState<string | null>(null);
 	const [link, setLink] = useState<string | null>(null);
+	const [linkType, setLinkType] = useState<"save" | "share" | null>(null);
 	const [restoreLink, setRestoreLink] = useState<string>("");
+	const [checkpoints, setCheckpoints] = useState<{ label: string; seq: number; link: string; type: string }[]>([]);
+	const [shareExpiresInMs, setShareExpiresInMs] = useState<string>("");
 
 	const [configStatus, setConfigStatus] = useState<string | null>(null);
 	const [configLoading, setConfigLoading] = useState(false);
@@ -286,15 +289,73 @@ function JauntSettings({ onClose }: { onClose: () => void }) {
 		if (!machine) return;
 		try {
 			setStatus("Saving checkpoint…");
-			// machine.share() creates an independent, shareable copy that works
-			// even after the source tab is closed (expires after 7 days by default).
-			// machine.save() ties the link to the active writer lease, which is
-			// released when the source tab closes.
-			const result = await machine.share({ label: `checkpoint-${Date.now()}` });
+			// machine.save() ties the link to the active writer lease — the link
+			// only works while the source machine stays running.
+			const result = await machine.save({ label: `checkpoint-${Date.now()}` });
 			setLink(result.link);
-			setStatus("Checkpoint saved");
+			setLinkType("save");
+			setStatus("Checkpoint saved (lease-tied)");
+		} catch (e: any) {
+			setError(e?.message || "Save failed");
+			setStatus(null);
+		}
+	};
+
+	const doShare = async () => {
+		if (!machine) return;
+		try {
+			setStatus("Creating share link…");
+			const expiresInMs = shareExpiresInMs ? parseInt(shareExpiresInMs, 10) : undefined;
+			const result = await machine.share({ label: `checkpoint-${Date.now()}`, expiresInMs });
+			setLink(result.link);
+			setLinkType("share");
+			setStatus("Share link created (independent)");
 		} catch (e: any) {
 			setError(e?.message || "Share failed");
+			setStatus(null);
+		}
+	};
+
+	const doStop = async () => {
+		if (!machine) return;
+		try {
+			setStatus("Stopping machine…");
+			await machine.stop();
+			setMachine(null);
+			setStatus("Machine stopped — lease released");
+		} catch (e: any) {
+			setError(e?.message || "Stop failed");
+			setStatus(null);
+		}
+	};
+
+	const doListCheckpoints = async () => {
+		if (!machine) return;
+		try {
+			setStatus("Listing checkpoints…");
+			const list = await machine.checkpoints();
+			setCheckpoints((list || []).map((cp: any) => ({
+				label: cp.label || "unknown",
+				seq: cp.seq ?? 0,
+				link: cp.link || "",
+				type: cp.type || "save",
+			})));
+			setStatus(`Found ${checkpoints.length} checkpoint(s)`);
+		} catch (e: any) {
+			setError(e?.message || "List failed");
+			setStatus(null);
+		}
+	};
+
+	const doRollback = async (label: string) => {
+		if (!machine) return;
+		try {
+			setStatus("Rolling back…");
+			await machine.rollback({ label });
+			setStatus("Rolled back");
+			void doListCheckpoints();
+		} catch (e: any) {
+			setError(e?.message || "Rollback failed");
 			setStatus(null);
 		}
 	};
@@ -343,15 +404,32 @@ function JauntSettings({ onClose }: { onClose: () => void }) {
 			</div>
 			{status && <div className="px-3 py-1 text-[11px]" style={{ color: "var(--color-ok)" }}>{status}</div>}
 			{error && <div className="px-3 py-1 text-[11px]" style={{ color: "var(--color-err)" }}>{error}</div>}
-			<div className="px-3 pt-2">
+			<div className="px-3 pt-2 border-t border-ink/10">
 				<h3 className="text-xs font-semibold mb-1">Guest checkpoint</h3>
-				<JauntActionBtn label="Save checkpoint" onClick={doSave} disabled={!machine} />
+				<div className="flex flex-wrap gap-1">
+					<JauntActionBtn label="Save checkpoint" onClick={doSave} disabled={!machine} />
+					<JauntActionBtn label="Share link" onClick={doShare} disabled={!machine} />
+					<JauntActionBtn label="Stop machine" onClick={doStop} disabled={!machine} />
+					<JauntActionBtn label="List checkpoints" onClick={doListCheckpoints} disabled={!machine} />
+				</div>
 				{link && (
 					<div className="mt-1 px-1">
-						<label className="text-xs block mb-1">Checkpoint link:</label>
-						<input type="text" value={link} readOnly className="w-full text-xs border rounded px-1 py-1" onClick={(e) => e.target.select()} />
-						<button onClick={() => navigator.clipboard.writeText(link || "")} className="text-xs ml-1">Copy</button>
+						<label className="text-xs block mb-1">Checkpoint link ({linkType === "share" ? "independent" : "lease-tied"}):</label>
+						<div className="flex items-center gap-1">
+							<input type="text" value={link} readOnly className="flex-1 text-xs border rounded px-1 py-1" onClick={(e) => e.target.select()} />
+							<button onClick={() => navigator.clipboard.writeText(link || "")} className="text-xs ml-1">Copy</button>
+						</div>
 					</div>
+				)}
+				{shareExpiresInMs && (
+					<div className="mt-1 px-1">
+						<label className="text-xs block mb-1">Share expires in (ms):</label>
+						<input type="number" value={shareExpiresInMs} onChange={(e) => setShareExpiresInMs(e.target.value)}
+							placeholder="604800000" className="w-full text-xs border rounded px-1 py-1" />
+					</div>
+				)}
+				{!shareExpiresInMs && linkType === "share" && (
+					<div className="px-1 py-0.5 text-[10px] text-faint">Share links expire after 7 days by default.</div>
 				)}
 			</div>
 			<div className="px-3 pt-2 border-t border-ink/10">
@@ -360,6 +438,22 @@ function JauntSettings({ onClose }: { onClose: () => void }) {
 					placeholder="https://…/m/m_…" className="w-full text-xs border rounded px-1 py-1" />
 				<JauntActionBtn label="Restore from link" onClick={doRestore} disabled={!machine} />
 			</div>
+			{checkpoints.length > 0 && (
+				<div className="px-3 pt-2 border-t border-ink/10">
+					<h3 className="text-xs font-semibold mb-1">Saved checkpoints</h3>
+					<ul className="space-y-1">
+						{checkpoints.map((cp) => (
+							<li key={cp.seq} className="flex items-center gap-2 px-1 py-1 text-xs border rounded bg-white/90">
+								<span className="w-[60px] truncate">{cp.label}</span>
+								<span className="w-[16px] text-[10px] text-faint">#{cp.seq}</span>
+								<span className="w-[32px] text-[10px] text-faint">{cp.type}</span>
+								<input type="text" value={cp.link} readOnly className="flex-1 text-xs border-none bg-transparent" onClick={(e) => e.target.select()} />
+								<button onClick={() => doRollback(cp.label)} className="text-[10px] hover:text-err">Rollback</button>
+							</li>
+						))}
+					</ul>
+				</div>
+			)}
 			<div className="px-3 pt-2 pb-2">
 				<JauntActionBtn label="Close" onClick={onClose} className="w-full" />
 			</div>
