@@ -257,13 +257,16 @@ function JauntSettings({ onClose }: { onClose: () => void }) {
 						token,
 						apiUrl: api || undefined,
 					});
-					// Verify the machine still exists on the server by listing checkpoints.
+					// Verify the machine still exists on the server by calling checkpoints directly.
+					// doListCheckpoints() swallows errors internally, so we call m.checkpoints()
+					// directly here so it throws if the machine is gone.
 					// If the machine was cleaned up (lease expired, server restarted),
 					// fall through to init() to create a new one.
 					try {
-						await doListCheckpoints();
+						await m.checkpoints();
 						setMachine(m);
 						setStatus("Connected");
+						void doListCheckpoints();
 						return true;
 					} catch (e: any) {
 						setMachine(null);
