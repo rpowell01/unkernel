@@ -91,7 +91,7 @@ import { ControlCenter, type CcClose, type PopoverProps } from "./ControlCenter.
 import { ControlIcon, ErrIcon, Mark, MetaIcon } from "./icons.tsx";
 import { KeyHint, withKey } from "./KeyHint.tsx";
 import { Menu, type MenuClose, type MenuEntry } from "./Menu.tsx";
-import { jauntInit, type JauntMachine } from "../jaunt-integration.ts";
+import { jauntInit, jauntRestore, type JauntMachine } from "../jaunt-integration.ts";
 
 /** A status icon (Errors): full strength, a soft plate when hovered or pressed; a press keeps the focus where it is. `cmd`: its command (its key shows while the prefix is armed). */
 function BarButton({ id, title, label, cmd, on, tone, onClick, className = "", children }: {
@@ -189,6 +189,7 @@ export function JauntButton({ placement = "top" }: { placement?: "top" | "bottom
 	const [open, setOpen] = useState<boolean>(false);
 	const [machine, setMachine] = useState<JauntMachine | null>(null);
 	const [error, setError] = useState<string | null>(null);
+	const [status, setStatus] = useState<string | null>(null);
 	const [link, setLink] = useState<string | null>(null);
 	const [restoreLink, setRestoreLink] = useState<string>("");
 
@@ -221,15 +222,13 @@ export function JauntButton({ placement = "top" }: { placement?: "top" | "bottom
 	const doRestore = async () => {
 		if (!restoreLink) return;
 		try {
-			const m = await jauntInit({
-				owner: "default",
+			setStatus("Restoring…");
+			await jauntRestore({
+				link: restoreLink,
 				token: typeof __VITE_JAUNT_TOKEN__ !== "undefined" ? __VITE_JAUNT_TOKEN__ : "",
 				apiUrl: typeof __VITE_JAUNT_API__ !== "undefined" ? __VITE_JAUNT_API__ : undefined,
-				cpus: 1,
-				memMiB: 512,
 			});
-			setMachine(m);
-			await m.restore(restoreLink);
+			setStatus("Restored");
 		} catch (e: any) {
 			setError(e?.message || "Restore failed");
 		}
@@ -245,6 +244,7 @@ export function JauntButton({ placement = "top" }: { placement?: "top" | "bottom
 				<div id="tb-jaunt-panel" className={`fixed right-0 ${placement === "bottom" ? "bottom-[calc(var(--sb)+var(--dock-h))] mb-1" : "top-[calc(var(--st)+var(--tb-h))] mt-1"} w-64 max-w-[calc(100vw-2rem)] max-h-[calc(100dvh--tb-h-2rem)] overflow-y-auto bg-white/95 backdrop-blur border border-white/30 rounded-lg shadow-2xl p-3 z-50`}>
 					<h2 className="text-sm font-semibold mb-2">Jaunt</h2>
 					{error && <div className="text-err text-xs mb-2">{error}</div>}
+					{status && <div className="text-ok text-xs mb-2">{status}</div>}
 					{machine ? (
 						<>
 							<button onClick={doSave} className="w-full text-left py-1.5 text-sm hover:bg-black/5 rounded">

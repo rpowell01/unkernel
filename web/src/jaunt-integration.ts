@@ -172,6 +172,35 @@ export async function jauntReconnect(opts: {
   };
 }
 
+/**
+ * Restore a Jaunt machine from a share/machine link.
+ * Creates a Jaunt instance without a pre-built kernel — resumeMachine()
+ * creates the kernel from the snapshot via the createKernel factory.
+ * This avoids the "cannot read properties of undefined" error that occurs
+ * when jauntInit() creates a kernel first and then resumeMachine() tries
+ * to restore into it.
+ */
+export async function jauntRestore(opts: {
+  link: string;
+  token?: string;
+  apiUrl?: string;
+}): Promise<void> {
+  const token = opts.token || JAUNT_TOKEN;
+  const apiUrl = opts.apiUrl || JAUNT_API;
+  if (!token) {
+    throw new Error("Jaunt owner token is required. Set VITE_JAUNT_TOKEN environment variable.");
+  }
+
+  const jaunt = new Jaunt({
+    apiUrl: apiUrl,
+    token: token,
+    createKernel: (opts: CreateKernelOptions) => createKernelOn(webPlatform(kernelUrl), opts),
+    codec: wasmCodec(),
+  });
+
+  await jaunt.resumeMachine(opts.link);
+}
+
 /** Jaunt machine interface */
 export interface JauntMachine {
   kernel: any;
