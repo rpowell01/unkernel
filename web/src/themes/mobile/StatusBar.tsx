@@ -24,7 +24,7 @@
 import { useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { BootSlot } from "../../components/BootIndicator.tsx";
 import type { CcClose } from "../../components/ControlCenter.tsx";
-import { JauntButton } from "../../components/TopBar.tsx";
+import { SnapshotButton } from "../../components/TopBar.tsx";
 import { useTick } from "../../hooks.ts";
 import { useStore } from "../../store.ts";
 import { toggleSection } from "../../sysapps.ts";
@@ -114,7 +114,7 @@ export function StatusBar({ variant, glyphs, Panel, wide }: {
 			{!(open || pull != null) && APPLETS.filter((a) => STATUS_APPLETS.includes(a.id)).map(({ id, Item }) => (
 				<Item key={id} open={appletId === id} onToggle={(k) => { fromBar.current = true; openApplet(appletId === id ? null : id, k); }} />
 			))}
-			{!(open || pull != null) && <JauntButton />}
+			{!(open || pull != null) && <SnapshotButton />}
 			<button id="tb-status" type="button" className="m-st-right" title={`${variant === "ios" ? "Control Center" : "Quick Settings"}: ${label}`}
 				aria-label={`${variant === "ios" ? "Control Center" : "Quick Settings"}: ${label}`} aria-haspopup="dialog" aria-expanded={open}
 				onMouseDown={(e) => e.preventDefault()} onClick={(e) => { if (open) setOverlay(null); else setOverlay("panel", e.detail === 0); }}>

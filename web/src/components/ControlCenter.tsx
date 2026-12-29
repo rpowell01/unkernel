@@ -39,6 +39,9 @@
 // the page's lower half (a desktop theme's bottom panel) has it above.
 import { useEffect, useReducer, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { createKernelOn } from "../../../js/core/create-kernel.ts";
+import { webPlatform } from "../../../js/web/platform.ts";
+import { kernelUrl } from "virtual:unkernel-kernel";
 import { nextRandom, setWallpaper, useDesktop } from "../desktop.ts";
 import { DISPLAY_WIN, offerFullscreen, toggleDisplay, toggleFullscreen, useFullscreen } from "../display.ts";
 import { fmtUptime } from "../format.ts";
@@ -51,7 +54,7 @@ import { openSection, openSettings, SETTINGS, SYSTEM } from "../sysapps.ts";
 import { openItem } from "../winmenu.tsx";
 import { isVisible, useWm } from "../wm.ts";
 import { openAbout } from "./About.tsx";
-import { jauntInit, jauntRestore, type JauntMachine } from "../jaunt-integration.ts";
+import { snapshotCreate, snapshotRestore, snapshotList, type SnapshotInfo } from "../snapshot-integration.ts";
 import { DisplayIcon, FullscreenIcon, LayersIcon, LogIcon, PauseIcon, PlayIcon, RebootIcon, ShuffleIcon, Triangle } from "./icons.tsx";
 import { menuKeys } from "./KeyHint.tsx";
 import type { MenuEntry, MenuItem } from "./Menu.tsx";
@@ -196,37 +199,38 @@ function JauntActionBtn({ label, onClick, disabled, className = "", title }: { l
 	);
 }
 
-/** Jaunt checkpoint/restore settings panel, rendered inside Control Center popover. */
-function JauntSettings({ onClose }: { onClose: () => void }) {
-	const [api, setApi] = useState(typeof __VITE_JAUNT_API__ !== "undefined" ? __VITE_JAUNT_API__ : "");
-	const [token, setToken] = useState(typeof __VITE_JAUNT_TOKEN__ !== "undefined" ? __VITE_JAUNT_TOKEN__ : "");
-	const [machine, setMachine] = useState<JauntMachine | null>(null);
+/** Snapshot checkpoint/restore settings panel, rendered inside Control Center popover.
+ *  Uses unkernel's native vm.snapshot() API to capture and restore guest state.
+ *  Snapshots are stored in S3-compatible storage via presigned URLs.
+ */
+function SnapshotSettings({ onClose }: { onClose: () => void }) {
+	const [api, setApi] = useState(typeof __VITE_SNAPSHOT_API__ !== "undefined" ? __VITE_SNAPSHOT_API__ : "");
+	const [token, setToken] = useState(typeof __VITE_SNAPSHOT_TOKEN__ !== "undefined" ? __VITE_SNAPSHOT_TOKEN__ : "");
+	const [vm, setVm] = useState<any>(null);
 	const [error, setError] = useState<string | null>(null);
 	const [status, setStatus] = useState<string | null>(null);
-	const [link, setLink] = useState<string | null>(null);
-	const [restoreLink, setRestoreLink] = useState<string>("");
-	const [checkpoints, setCheckpoints] = useState<{ label: string; seq: number; link: string; type: string }[]>([]);
-	const [checkpointName, setCheckpointName] = useState<string>("");
+	const [snapshots, setSnapshots] = useState<SnapshotInfo[]>([]);
+	const [snapshotName, setSnapshotName] = useState("");
+	const [restoreId, setRestoreId] = useState("");
 	const [configLoading, setConfigLoading] = useState(false);
 
 	const loadConfig = async () => {
 		setConfigLoading(true);
 		try {
-			const buildApi = typeof __VITE_JAUNT_API__ !== "undefined" ? __VITE_JAUNT_API__ : "";
-			const buildToken = typeof __VITE_JAUNT_TOKEN__ !== "undefined" ? __VITE_JAUNT_TOKEN__ : "";
-			const metaApi = typeof import.meta.env !== "undefined" && import.meta.env.VITE_JAUNT_API ? String(import.meta.env.VITE_JAUNT_API) : "";
-			const metaToken = typeof import.meta.env !== "undefined" && import.meta.env.VITE_JAUNT_TOKEN ? String(import.meta.env.VITE_JAUNT_TOKEN) : "";
+			const buildApi = typeof __VITE_SNAPSHOT_API__ !== "undefined" ? __VITE_SNAPSHOT_API__ : "";
+			const buildToken = typeof __VITE_SNAPSHOT_TOKEN__ !== "undefined" ? __VITE_SNAPSHOT_TOKEN__ : "";
+			const metaApi = typeof import.meta.env !== "undefined" && import.meta.env.VITE_SNAPSHOT_API ? String(import.meta.env.VITE_SNAPSHOT_API) : "";
+			const metaToken = typeof import.meta.env !== "undefined" && import.meta.env.VITE_SNAPSHOT_TOKEN ? String(import.meta.env.VITE_SNAPSHOT_TOKEN) : "";
 
 			if (!api && buildApi) { setApi(buildApi); }
 			if (!token && buildToken) { setToken(buildToken); }
 			if (!api && metaApi) { setApi(metaApi); }
 			if (!token && metaToken) { setToken(metaToken); }
 
-			const res = await fetch("/api/jaunt-config", { cache: "no-store" });
+			const res = await fetch(`${api || ""}/api/snapshots`, { cache: "no-store" });
 			if (res.ok) {
-				const { apiUrl, token: cfgToken } = await res.json();
-				if (!api && apiUrl) setApi(apiUrl);
-				if (!token && cfgToken) setToken(cfgToken);
+				const data = await res.json();
+				setSnapshots(data.snapshots || data);
 			}
 		} catch {} // best-effort; endpoint may not exist in dev
 		finally { setConfigLoading(false); }
@@ -234,117 +238,64 @@ function JauntSettings({ onClose }: { onClose: () => void }) {
 
 	useEffect(() => {
 		void loadConfig();
-		if (token && !machine && !error) void init();
 	}, []);
 
-	const init = async (useApi?: string, useToken?: string) => {
-		if (machine) return;
+	const init = async () => {
+		if (vm) return;
 		try {
 			setStatus("Initializing…");
-			const m = await jauntInit({
-				owner: "default",
-				token: useToken || token || undefined,
-				apiUrl: useApi || api || undefined,
+			const platform = webPlatform(kernelUrl);
+			const kernel = await createKernelOn(platform, {
 				cpus: 1,
-				memMiB: 512,
+				memoryMiB: 512,
 			});
-			setMachine(m);
+			setVm(kernel);
 			setStatus("Connected");
-			void doListCheckpoints();
+			await listSnapshots();
 		} catch (e: any) {
-			setError(e?.message || "Jaunt init failed");
+			setError(e?.message || "Init failed");
 			setStatus(null);
 		}
 	};
 
-	const testConnection = async () => {
-		setError(null);
-		setStatus("Testing…");
+	const listSnapshots = async () => {
 		try {
-			const m = await jauntInit({
-				owner: "default",
-				token: token || undefined,
-				apiUrl: api || undefined,
-				cpus: 1,
-				memMiB: 512,
-			});
-			setMachine(m);
-			setStatus("Connection OK");
-			void doListCheckpoints();
+			const list = await snapshotList();
+			setSnapshots(list);
+			setStatus(`Found ${list.length} snapshot(s)`);
 		} catch (e: any) {
-			setError(e?.message || "Connection failed");
-			setStatus(null);
+			// Server may not have snapshot endpoint yet
+			setSnapshots([]);
 		}
 	};
 
-	const doSave = async () => {
-		if (!machine) return;
+	const doSnapshot = async () => {
+		if (!vm) return;
 		try {
-			setStatus("Saving checkpoint…");
-			const result = await machine.save({ label: checkpointName || `checkpoint-${Date.now()}` });
-			setLink(result.link);
-			setStatus("Checkpoint saved");
-			await doListCheckpoints();
+			setStatus("Creating snapshot…");
+			const info = await snapshotCreate(vm, snapshotName || `snapshot-${Date.now()}`);
+			setSnapshots(prev => [...prev, info]);
+			setStatus("Snapshot created");
 		} catch (e: any) {
-			setError(e?.message || "Save failed");
-			setStatus(null);
-		}
-	};
-
-	const doShare = async () => {
-		if (!machine) return;
-		try {
-			setStatus("Creating share link…");
-			const result = await machine.share({});
-			setLink(result.link);
-			setStatus("Share link created (independent)");
-		} catch (e: any) {
-			setError(e?.message || "Share failed");
-			setStatus(null);
-		}
-	};
-
-	const doListCheckpoints = async () => {
-		if (!machine) return;
-		try {
-			setStatus("Listing checkpoints…");
-			const list = await machine.checkpoints();
-			setCheckpoints((list || []).map((cp: any) => ({
-				label: cp.label || "unknown",
-				seq: cp.seq ?? 0,
-				link: cp.link || "",
-				type: cp.type || "save",
-			})));
-			setStatus(`Found ${list.length} checkpoint(s)`);
-		} catch (e: any) {
-			setError(e?.message || "List failed");
-			setStatus(null);
-		}
-	};
-
-	const doRollback = async (label: string) => {
-		if (!machine) return;
-		try {
-			setStatus("Rolling back…");
-			await machine.rollback({ label });
-			setStatus("Rolled back");
-			void doListCheckpoints();
-		} catch (e: any) {
-			setError(e?.message || "Rollback failed");
+			setError(e?.message || "Snapshot failed");
 			setStatus(null);
 		}
 	};
 
 	const doRestore = async () => {
-		if (!restoreLink) return;
+		if (!restoreId) return;
 		try {
 			setStatus("Restoring…");
-			await jauntRestore({
-				link: restoreLink,
-				token: token || undefined,
-				apiUrl: api || undefined,
+			const snapshotBytes = await snapshotRestore(restoreId);
+			const platform = webPlatform(kernelUrl);
+			const kernel = await createKernelOn(platform, {
+				cpus: 1,
+				memoryMiB: 512,
+				restore: snapshotBytes,
 			});
-			setStatus("Restored");
+			setVm(kernel);
+			setStatus("Restored from snapshot");
+			await listSnapshots();
 		} catch (e: any) {
 			setError(e?.message || "Restore failed");
 			setStatus(null);
@@ -354,33 +305,33 @@ function JauntSettings({ onClose }: { onClose: () => void }) {
 	return (
 		<div className="flex flex-col gap-1">
 			<div className="px-3 pt-2 pb-1">
-				<h2 className="text-sm font-semibold">Jaunt checkpoint/restore</h2>
+				<h2 className="text-sm font-semibold">Snapshot checkpoint/restore</h2>
 				<p className="text-xs text-faint mt-0.5">
-					Save and restore the running guest across browser tabs and devices.
+					Capture and restore the running guest state using unkernel snapshots.
 				</p>
 			</div>
-			<JauntRow label="API URL">
-				<input id="jaunt-api-url" type="text" value={api} onChange={(e) => setApi(e.target.value)}
-					placeholder="https://unkernel.sslip.mywire.org:8787"
+			<JauntRow label="Snapshot API">
+				<input id="snapshot-api-url" type="text" value={api} onChange={(e) => setApi(e.target.value)}
+					placeholder="https://unkernel.sslip.mywire.org"
 					className="w-full text-xs border border-ink rounded px-1 py-1 bg-white/90"
 					style={{ minHeight: "24px", display: "block", borderColor: "var(--color-ink)" }} />
 			</JauntRow>
-			<JauntRow label="Owner token">
-				<input id="jaunt-owner-token" type="password" value={token} onChange={(e) => setToken(e.target.value)}
+			<JauntRow label="Access token">
+				<input id="snapshot-owner-token" type="password" value={token} onChange={(e) => setToken(e.target.value)}
 					placeholder="••••••••"
 					className="w-full text-xs border border-ink rounded px-1 py-1 bg-white/90"
 					style={{ minHeight: "24px", display: "block", borderColor: "var(--color-ink)" }} />
 			</JauntRow>
-			<JauntRow label="Checkpoint name">
-				<input id="jaunt-checkpoint-name" type="text" value={checkpointName} onChange={(e) => setCheckpointName(e.target.value)}
-					placeholder="checkpoint-1234567890"
+			<JauntRow label="Snapshot name">
+				<input id="snapshot-name" type="text" value={snapshotName} onChange={(e) => setSnapshotName(e.target.value)}
+					placeholder="my-checkpoint"
 					className="w-full text-xs border border-ink rounded px-1 py-1 bg-white/90"
 					style={{ minHeight: "24px", display: "block", borderColor: "var(--color-ink)" }} />
 			</JauntRow>
 			<div className="px-3 py-2 flex items-center gap-2">
-				<button type="button" onClick={testConnection} disabled={!token}
+				<button type="button" onClick={init} disabled={!!vm}
 					className="text-left py-1.5 text-sm hover:bg-black/5 rounded flex-1">
-					Test connection
+					Init machine
 				</button>
 				<button type="button" onClick={loadConfig} disabled={configLoading}
 					className="text-left py-1.5 text-xs hover:bg-black/5 rounded px-2">
@@ -390,42 +341,32 @@ function JauntSettings({ onClose }: { onClose: () => void }) {
 			{status && <div className="px-3 py-1 text-[11px]" style={{ color: "var(--color-ok)" }}>{status}</div>}
 			{error && <div className="px-3 py-1 text-[11px]" style={{ color: "var(--color-err)" }}>{error}</div>}
 			<div className="px-3 pt-2 border-t border-ink/10">
-				<h3 className="text-xs font-semibold mb-1">Guest Checkpoints / Share Links</h3>
-				<JauntActionBtn label="Save checkpoint" onClick={doSave} disabled={!machine} title="Create a lease-tied checkpoint on this machine" />
-				<JauntActionBtn label="List checkpoints" onClick={doListCheckpoints} disabled={!machine} title="Show all saved checkpoints with links" />
-				<JauntActionBtn label="Create share link" onClick={doShare} disabled={!machine || checkpoints.length === 0} title="Create an independent share link for the latest checkpoint (works after this tab closes)" />
-				{link && (
-					<div className="mt-1 px-1">
-						<label className="text-xs block mb-1">Checkpoint link:</label>
-						<div className="flex items-center gap-1">
-							<input type="text" value={link} readOnly className="flex-1 text-xs border rounded px-1 py-1" onClick={(e) => e.target.select()} />
-							<button onClick={() => navigator.clipboard.writeText(link || "")} className="text-xs ml-1">Copy</button>
-						</div>
-					</div>
-				)}
-			</div>
-			<div className="px-3 pt-2 border-t border-ink/10">
-				<h3 className="text-xs font-semibold mb-1">Restore</h3>
-				<input type="text" value={restoreLink} onChange={(e) => setRestoreLink(e.target.value)}
-					placeholder="https://…/m/m_…" className="w-full text-xs border rounded px-1 py-1" />
-				<JauntActionBtn label="Restore from link" onClick={doRestore} disabled={!machine} />
-			</div>
-			{checkpoints.length > 0 && (
-				<div className="px-3 pt-2 border-t border-ink/10">
-					<h3 className="text-xs font-semibold mb-1">Saved checkpoints</h3>
-					<ul className="space-y-1">
-						{checkpoints.map((cp) => (
-							<li key={cp.seq} className="flex items-center gap-2 px-1 py-1 text-xs border rounded bg-white/90"
+				<h3 className="text-xs font-semibold mb-1">Snapshots</h3>
+				<JauntActionBtn label="Create snapshot" onClick={doSnapshot} disabled={!vm} title="Park the guest and save its full state (CPU, memory, devices)" />
+				<JauntActionBtn label="Refresh list" onClick={listSnapshots} disabled={!vm} title="Reload snapshot list from server" />
+				{snapshots.length > 0 && (
+					<ul className="space-y-1 mt-2">
+						{snapshots.map((cp) => (
+							<li key={cp.id} className="flex items-center gap-2 px-1 py-1 text-xs border rounded bg-white/90"
 								title={cp.label}>
-								<span className="w-[60px] truncate">{cp.label}</span>
-								<span className="w-[16px] text-[10px] text-faint">#{cp.seq}</span>
-								<input type="text" value={cp.link} readOnly className="flex-1 text-xs border-none bg-transparent" onClick={(e) => e.target.select()} />
-								<button onClick={() => doRollback(cp.label)} className="text-[10px] hover:text-err">Rollback</button>
+								<span className="w-[56px] truncuncate">{cp.label}</span>
+								<span className="w-[16px] text-[10px] text-faint">#{cp.id.slice(0, 8)}</span>
+								<input type="text" value={cp.id} readOnly className="flex-1 text-xs border-none bg-transparent" onClick={(e) => (e.target as HTMLInputElement).select()} />
+								<button onClick={() => setRestoreId(cp.id)} className="text-[10px] hover:text-err">Restore</button>
 							</li>
 						))}
 					</ul>
-				</div>
-			)}
+				)}
+				{snapshots.length === 0 && (
+					<div className="px-1 py-0.5 text-[10px] text-faint">No snapshots yet. Create one above.</div>
+				)}
+			</div>
+			<div className="px-3 pt-2 border-t border-ink/10">
+				<h3 className="text-xs font-semibold mb-1">Restore from snapshot</h3>
+				<input type="text" value={restoreId} onChange={(e) => setRestoreId(e.target.value)}
+					placeholder="snapshot-id" className="w-full text-xs border rounded px-1 py-1" />
+				<JauntActionBtn label="Restore" onClick={doRestore} disabled={!restoreId} />
+			</div>
 			<div className="px-3 pt-2 pb-2">
 				<JauntActionBtn label="Close" onClick={onClose} className="w-full" />
 			</div>
@@ -449,7 +390,6 @@ export function ControlCenter(props: PopoverProps) {
 	const random = useDesktop((s) => s.prefs.wallpaper.kind === "random");
 	const rolling = useDesktop((s) => s.pending === "random");
 	const [jauntOpen, setJauntOpen] = useState(false);
-	const [ccOpen, setCcOpen] = useState(true);
 
 	const up = ph === "running" || ph === "held" || ph === "suspending" ? st.guest?.raw.uptime ?? null : null;
 	const tiles = (pick: (it: MenuItem) => void): ReactNode[] => {
@@ -498,7 +438,7 @@ export function ControlCenter(props: PopoverProps) {
 								</button>
 							</div>
 							<Sep />
-							<JauntSettings onClose={() => setJauntOpen(false)} />
+							<SnapshotSettings onClose={() => setJauntOpen(false)} />
 						</>
 					) : (
 						<>

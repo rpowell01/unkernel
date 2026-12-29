@@ -27,7 +27,7 @@ import { PortsItem, PortsPanel } from "../../components/applets/Ports.tsx";
 import { SerialItem, SerialPanel } from "../../components/applets/Serial.tsx";
 import { TransfersItem, TransfersPanel } from "../../components/applets/Transfers.tsx";
 import { UsbItem, UsbPanel } from "../../components/applets/Usb.tsx";
-import { JauntButton } from "../../components/TopBar.tsx";
+import { SnapshotButton } from "../../components/TopBar.tsx";
 import { BarPopover, ControlCenter, type CcClose, type PopoverProps } from "../../components/ControlCenter.tsx";
 import { ControlIcon, ErrIcon } from "../../components/icons.tsx";
 import { useStore } from "../../store.ts";
@@ -88,7 +88,7 @@ export function Tray() {
 				</button>
 			)}
 			{SHOWN.map(({ id, Item }) => <Item key={id} open={pop?.view === id} onToggle={(kb) => togglePop(id, kb)} />)}
-			<JauntButton placement="bottom" />
+			<SnapshotButton placement="bottom" />
 			<button id={EXPANDER} type="button" className="tb-btn kde-tray-arrow" data-pop="" aria-label="Show hidden icons" aria-haspopup="dialog"
 				aria-expanded={trayOn || !!hiddenOpen} data-tip={trayOn ? undefined : "Show hidden icons"} onMouseDown={(e) => e.preventDefault()}
 				onClick={(e) => togglePop(hiddenOpen ? hiddenOpen.id : "tray", e.detail === 0)}>

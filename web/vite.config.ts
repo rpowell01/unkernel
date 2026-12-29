@@ -64,6 +64,10 @@ import { IMMUTABLE } from "./server/range.ts";
 const VITE_JAUNT_API = process.env.VITE_JAUNT_API;
 const VITE_JAUNT_TOKEN = process.env.VITE_JAUNT_TOKEN;
 
+// Snapshot environment variables
+const VITE_SNAPSHOT_API = process.env.VITE_SNAPSHOT_API;
+const VITE_SNAPSHOT_TOKEN = process.env.VITE_SNAPSHOT_TOKEN;
+
 const require = createRequire(import.meta.url);
 
 const git = (...args: string[]) => {
@@ -194,7 +198,7 @@ export default defineConfig({
 			name: "unkernel:build-info",
 			async config(_, { command }) {
 				const wisp = (process.env.KW_WISP ?? "").split(",").map((s) => s.trim()).filter(Boolean);
-				return { define: { __KW_BUILD__: JSON.stringify(await buildInfo(command === "serve")), __KW_WISP__: JSON.stringify(wisp), __VITE_JAUNT_API__: JSON.stringify(VITE_JAUNT_API ?? ""), __VITE_JAUNT_TOKEN__: JSON.stringify(VITE_JAUNT_TOKEN ?? "") } };
+				return { define: { __KW_BUILD__: JSON.stringify(await buildInfo(command === "serve")), __KW_WISP__: JSON.stringify(wisp), __VITE_JAUNT_API__: JSON.stringify(VITE_JAUNT_API ?? ""), __VITE_JAUNT_TOKEN__: JSON.stringify(VITE_JAUNT_TOKEN ?? ""), __VITE_SNAPSHOT_API__: JSON.stringify(VITE_SNAPSHOT_API ?? ""), __VITE_SNAPSHOT_TOKEN__: JSON.stringify(VITE_SNAPSHOT_TOKEN ?? "") } };
 			},
 		},
 		// src/sdk.ts's kernelUrl and kernelSmpUrl, glUrl and vkShaderUrl, and
@@ -278,6 +282,9 @@ export default defineConfig({
 				// Jaunt runtime config: API URL and owner token from the server's
 				// runtime environment (Coolify sets these as runtime env vars).
 				{ route: "/api/jaunt-config", handler: "./server/jaunt-config.ts" },
+				// Snapshot metadata and presigned URLs for S3 storage.
+				{ route: "/api/snapshots", handler: "./server/snapshots.ts" },
+				{ route: "/api/snapshots/:id/url", handler: "./server/snapshots.ts" },
 			],
 			hooks: {
 				compiled(n) { output = { dir: n.options.output.dir, publicDir: n.options.output.publicDir, preset: n.options.preset }; },

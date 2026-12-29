@@ -68,6 +68,9 @@
 // are over the whole #app.
 // A press on the bar never moves the keyboard focus (the terminal keeps it).
 import { useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
+import { createKernelOn } from "../../../js/core/create-kernel.ts";
+import { webPlatform } from "../../../js/web/platform.ts";
+import { kernelUrl } from "virtual:unkernel-kernel";
 import { windowDetail } from "../appwindows.ts";
 import { toggleSection, useFocusedSection } from "../sysapps.ts";
 import { keyFor, type CommandId } from "../keys.ts";
@@ -91,7 +94,7 @@ import { ControlCenter, type CcClose, type PopoverProps } from "./ControlCenter.
 import { ControlIcon, ErrIcon, Mark, MetaIcon } from "./icons.tsx";
 import { KeyHint, withKey } from "./KeyHint.tsx";
 import { Menu, type MenuClose, type MenuEntry } from "./Menu.tsx";
-import { jauntInit, jauntRestore, type JauntMachine } from "../jaunt-integration.ts";
+import { snapshotCreate, snapshotRestore } from "../snapshot-integration.ts";
 
 /** A status icon (Errors): full strength, a soft plate when hovered or pressed; a press keeps the focus where it is. `cmd`: its command (its key shows while the prefix is armed). */
 function BarButton({ id, title, label, cmd, on, tone, onClick, className = "", children }: {
@@ -185,88 +188,95 @@ const CC = "cc";
 const POPS = "[data-tb-pop]";
 
 /** Jaunt checkpoint/restore button in the top bar. */
-export function JauntButton({ placement = "top" }: { placement?: "top" | "bottom" } = {}) {
+export function SnapshotButton({ placement = "top" }: { placement?: "top" | "bottom" } = {}) {
 	const [open, setOpen] = useState<boolean>(false);
-	const [machine, setMachine] = useState<JauntMachine | null>(null);
+	const [vm, setVm] = useState<any>(null);
 	const [error, setError] = useState<string | null>(null);
 	const [status, setStatus] = useState<string | null>(null);
-	const [link, setLink] = useState<string | null>(null);
-	const [restoreLink, setRestoreLink] = useState<string>("");
+	const [snapshotId, setSnapshotId] = useState<string | null>(null);
+	const [restoreId, setRestoreId] = useState<string | null>("");
 
-	const initJaunt = async () => {
-		if (machine) return;
+	const initVm = async () => {
+		if (vm) return;
 		try {
-			const m = await jauntInit({
-				owner: "default",
-				token: typeof __VITE_JAUNT_TOKEN__ !== "undefined" ? __VITE_JAUNT_TOKEN__ : "",
-				apiUrl: typeof __VITE_JAUNT_API__ !== "undefined" ? __VITE_JAUNT_API__ : undefined,
+			setStatus("Initializing…");
+			const platform = webPlatform(kernelUrl);
+			const kernel = await createKernelOn(platform, {
 				cpus: 1,
-				memMiB: 512,
+				memoryMiB: 512,
 			});
-			setMachine(m);
+			setVm(kernel);
+			setStatus("Connected");
 		} catch (e: any) {
-			setError(e?.message || "Jaunt init failed");
+			setError(e?.message || "Init failed");
 		}
 	};
 
-	const doSave = async () => {
-		if (!machine) return;
+	const doSnapshot = async () => {
+		if (!vm) return;
 		try {
-			const result = await machine.save({ label: `checkpoint-${Date.now()}` });
-			setLink(result.link);
+			setStatus("Creating snapshot…");
+			const info = await snapshotCreate(vm, `snapshot-${Date.now()}`);
+			setSnapshotId(info.id);
+			setStatus("Snapshot created");
 		} catch (e: any) {
-			setError(e?.message || "Save failed");
+			setError(e?.message || "Snapshot failed");
+			setStatus(null);
 		}
 	};
 
 	const doRestore = async () => {
-		if (!restoreLink) return;
+		if (!restoreId) return;
 		try {
 			setStatus("Restoring…");
-			await jauntRestore({
-				link: restoreLink,
-				token: typeof __VITE_JAUNT_TOKEN__ !== "undefined" ? __VITE_JAUNT_TOKEN__ : "",
-				apiUrl: typeof __VITE_JAUNT_API__ !== "undefined" ? __VITE_JAUNT_API__ : undefined,
+			const snapshotBytes = await snapshotRestore(restoreId);
+			const platform = webPlatform(kernelUrl);
+			const kernel = await createKernelOn(platform, {
+				cpus: 1,
+				memoryMiB: 512,
+				restore: snapshotBytes,
 			});
-			setStatus("Restored");
+			setVm(kernel);
+			setStatus("Restored from snapshot");
 		} catch (e: any) {
 			setError(e?.message || "Restore failed");
+			setStatus(null);
 		}
 	};
 
 	return (
 		<>
-			<BarButton id="tb-jaunt" title="Jaunt checkpoint/restore" label="Jaunt" onClick={() => { setOpen(!open); if (!machine) void initJaunt(); }}
+			<BarButton id="tb-snapshot" title="Snapshot checkpoint/restore" label="Snapshot" onClick={() => { setOpen(!open); if (!vm) void initVm(); }}
 				className="text-jaunt">
-				🔖
+				📸
 			</BarButton>
 			{open && (
-				<div id="tb-jaunt-panel" className={`fixed right-0 ${placement === "bottom" ? "bottom-[calc(var(--sb)+var(--dock-h))] mb-1" : "top-[calc(var(--st)+var(--tb-h))] mt-1"} w-64 max-w-[calc(100vw-2rem)] max-h-[calc(100dvh--tb-h-2rem)] overflow-y-auto bg-white/95 backdrop-blur border border-white/30 rounded-lg shadow-2xl p-3 z-50`}>
-					<h2 className="text-sm font-semibold mb-2">Jaunt</h2>
+				<div id="tb-snapshot-panel" className={`fixed right-0 ${placement === "bottom" ? "bottom-[calc(var(--sb)+var(--dock-h))] mb-1" : "top-[calc(var(--st)+var(--tb-h))] mt-1"} w-64 max-w-[calc(100vw-2rem)] max-h-[calc(100dvh--tb-h-2rem)] overflow-y-auto bg-white/95 backdrop-blur border border-white/30 rounded-lg shadow-2xl p-3 z-50`}>
+					<h2 className="text-sm font-semibold mb-2">Snapshot</h2>
 					{error && <div className="text-err text-xs mb-2">{error}</div>}
 					{status && <div className="text-ok text-xs mb-2">{status}</div>}
-					{machine ? (
+					{vm ? (
 						<>
-							<button onClick={doSave} className="w-full text-left py-1.5 text-sm hover:bg-black/5 rounded">
-								💾 Save checkpoint
+							<button onClick={doSnapshot} className="w-full text-left py-1.5 text-sm hover:bg-black/5 rounded">
+								📸 Create snapshot
 							</button>
-							{link && (
+							{snapshotId && (
 								<div className="mt-2">
-									<label className="text-xs block mb-1">Checkpoint link:</label>
-									<input type="text" value={link} readOnly className="w-full text-xs border rounded px-1 py-1" onClick={(e) => e.target.select()} />
-									<button onClick={() => navigator.clipboard.writeText(link || "")} className="text-xs ml-1">Copy</button>
+									<label className="text-xs block mb-1">Snapshot ID:</label>
+									<input type="text" value={snapshotId} readOnly className="w-full text-xs border rounded px-1 py-1" onClick={(e) => (e.target as HTMLInputElement).select()} />
+									<button onClick={() => navigator.clipboard.writeText(snapshotId || "")} className="text-xs ml-1">Copy</button>
 								</div>
 							)}
 						</>
 					) : (
-						<button onClick={doSave} className="w-full text-left py-1.5 text-sm hover:bg-black/5 rounded text-dim">
-							💾 Save checkpoint (init required)
+						<button onClick={doSnapshot} className="w-full text-left py-1.5 text-sm hover:bg-black/5 rounded text-dim">
+							📸 Create snapshot (init required)
 						</button>
 					)}
 					<div className="mt-3 pt-2 border-t border-white/20">
-						<label className="text-xs block mb-1">Restore from link:</label>
-						<input type="text" value={restoreLink} onChange={(e) => setRestoreLink(e.target.value)}
-							placeholder="https://.../m/m_..." className="w-full text-xs border rounded px-1 py-1" />
+						<label className="text-xs block mb-1">Restore from snapshot:</label>
+						<input type="text" value={restoreId || ""} onChange={(e) => setRestoreId(e.target.value)}
+							placeholder="snapshot-id" className="w-full text-xs border rounded px-1 py-1" />
 						<button onClick={doRestore} className="w-full text-left py-1.5 text-sm hover:bg-black/5 rounded mt-1">
 							📥 Restore
 						</button>
@@ -417,7 +427,7 @@ export function TopBar() {
 					</BarButton>
 				)}
 				{APPLETS.map(({ id, Item }) => <Item key={id} open={pop?.view === id} onToggle={(kb) => toggle(id, kb)} />)}
-				<JauntButton />
+				<SnapshotButton />
 				<button id="tb-status" type="button" title={ccOn ? undefined : `Control Center: ${label}`}
 					aria-label={`Control Center: ${label}`} aria-haspopup="dialog" aria-expanded={ccOn} aria-controls={ccOn ? "tb-cc" : undefined}
 					data-pop="" className={`tb-btn ${suspended ? "text-ok!" : ""}`}

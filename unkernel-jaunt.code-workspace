@@ -37,6 +37,9 @@
 			"statusBarItem.remoteForeground": "#e7e7e7",
 			"tab.activeBorder": "#bf5aeb"
 		},
-		"peacock.remoteColor": "#ad2ce6"
+		"peacock.remoteColor": "#ad2ce6",
+		"chat.tools.terminal.autoApprove": {
+			"npx tsc": true
+		}
 	}
 }

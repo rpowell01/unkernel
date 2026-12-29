@@ -22,6 +22,12 @@ declare const __VITE_JAUNT_API__: string;
 /** Jaunt owner token at build time (vite.config.ts define plugin); empty string if not set. */
 declare const __VITE_JAUNT_TOKEN__: string;
 
+/** Snapshot API URL at build time (vite.config.ts define plugin); empty string if not set. */
+declare const __VITE_SNAPSHOT_API__: string;
+
+/** Snapshot access token at build time (vite.config.ts define plugin); empty string if not set. */
+declare const __VITE_SNAPSHOT_TOKEN__: string;
+
 /**
  * The page's kernel and distro images (vite.config.ts, web/scripts/kernel.ts
  * pageSource()): the base bundle's UP kernel and its SMP one (null without
