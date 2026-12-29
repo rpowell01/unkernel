@@ -51,7 +51,7 @@ import { openSection, openSettings, SETTINGS, SYSTEM } from "../sysapps.ts";
 import { openItem } from "../winmenu.tsx";
 import { isVisible, useWm } from "../wm.ts";
 import { openAbout } from "./About.tsx";
-import { jauntInit, jauntReconnect, type JauntMachine } from "../jaunt-integration.ts";
+import { jauntInit, type JauntMachine } from "../jaunt-integration.ts";
 import { DisplayIcon, FullscreenIcon, LayersIcon, LogIcon, PauseIcon, PlayIcon, RebootIcon, ShuffleIcon, Triangle } from "./icons.tsx";
 import { menuKeys } from "./KeyHint.tsx";
 import type { MenuEntry, MenuItem } from "./Menu.tsx";
@@ -198,110 +198,46 @@ function JauntActionBtn({ label, onClick, disabled, className = "", title }: { l
 
 /** Jaunt checkpoint/restore settings panel, rendered inside Control Center popover. */
 function JauntSettings({ onClose }: { onClose: () => void }) {
-	const STORAGE_KEY = "unkernel-jaunt-machine-link";
 	const [api, setApi] = useState(typeof __VITE_JAUNT_API__ !== "undefined" ? __VITE_JAUNT_API__ : "");
 	const [token, setToken] = useState(typeof __VITE_JAUNT_TOKEN__ !== "undefined" ? __VITE_JAUNT_TOKEN__ : "");
 	const [machine, setMachine] = useState<JauntMachine | null>(null);
-	const machineRef = useRef<JauntMachine | null>(null);
-	useEffect(() => { machineRef.current = machine; }, [machine]);
 	const [error, setError] = useState<string | null>(null);
 	const [status, setStatus] = useState<string | null>(null);
 	const [link, setLink] = useState<string | null>(null);
-	const [linkType, setLinkType] = useState<"save" | "share" | null>(null);
 	const [restoreLink, setRestoreLink] = useState<string>("");
 	const [checkpoints, setCheckpoints] = useState<{ label: string; seq: number; link: string; type: string }[]>([]);
-	const [shareExpiresInMs, setShareExpiresInMs] = useState<string>("");
 	const [checkpointName, setCheckpointName] = useState<string>("");
-
-	const [configStatus, setConfigStatus] = useState<string | null>(null);
-	const [configLoading, setConfigLoading] = useState(false);
 
 	const loadConfig = async () => {
 		setConfigLoading(true);
 		try {
-			// Try build-time define first, then runtime endpoint, then import.meta.env.
 			const buildApi = typeof __VITE_JAUNT_API__ !== "undefined" ? __VITE_JAUNT_API__ : "";
 			const buildToken = typeof __VITE_JAUNT_TOKEN__ !== "undefined" ? __VITE_JAUNT_TOKEN__ : "";
 			const metaApi = typeof import.meta.env !== "undefined" && import.meta.env.VITE_JAUNT_API ? String(import.meta.env.VITE_JAUNT_API) : "";
 			const metaToken = typeof import.meta.env !== "undefined" && import.meta.env.VITE_JAUNT_TOKEN ? String(import.meta.env.VITE_JAUNT_TOKEN) : "";
 
-			if (!api && buildApi) { setApi(buildApi); setConfigStatus("build"); }
+			if (!api && buildApi) { setApi(buildApi); }
 			if (!token && buildToken) { setToken(buildToken); }
-			if (!api && metaApi) { setApi(metaApi); setConfigStatus("meta"); }
+			if (!api && metaApi) { setApi(metaApi); }
 			if (!token && metaToken) { setToken(metaToken); }
 
-			// Fall back to the server runtime endpoint.
 			const res = await fetch("/api/jaunt-config", { cache: "no-store" });
 			if (res.ok) {
 				const { apiUrl, token: cfgToken } = await res.json();
-				if (!api && apiUrl) { setApi(apiUrl); setConfigStatus("runtime"); }
-				if (!token && cfgToken) { setToken(cfgToken); }
-			} else {
-				setConfigStatus(`http ${res.status}`);
+				if (!api && apiUrl) setApi(apiUrl);
+				if (!token && cfgToken) setToken(cfgToken);
 			}
-		} catch (e: any) {
-			setConfigStatus(`fetch error: ${e?.message || String(e)}`);
-		} finally {
-			setConfigLoading(false);
-		}
+		} catch {} // best-effort; endpoint may not exist in dev
+		finally { setConfigLoading(false); }
 	};
 
 	useEffect(() => {
 		void loadConfig();
-		// On mount, try to reconnect to an existing machine from localStorage
-		// so checkpoints survive closing and reopening the dialog.
-		async function tryReconnect() {
-			try {
-				const stored = localStorage.getItem(STORAGE_KEY);
-				if (stored && token && !machine && !error) {
-					setStatus("Reconnecting…");
-					const m = await jauntReconnect({
-						link: stored,
-						token,
-						apiUrl: api || undefined,
-					});
-					// Verify the machine still exists on the server by calling checkpoints directly.
-					// doListCheckpoints() swallows errors internally, so we call m.checkpoints()
-					// directly here so it throws if the machine is gone.
-					// If the machine was cleaned up (lease expired, server restarted),
-					// fall through to init() to create a new one.
-					try {
-						await m.checkpoints();
-						setMachine(m);
-						machineRef.current = m;
-						setStatus("Connected");
-						void doListCheckpoints();
-						return true;
-					} catch (e: any) {
-						setMachine(null);
-						machineRef.current = null;
-						return false;
-					}
-				}
-			} catch (e: any) {
-				// Reconnection failed — fall through to init() below
-				console.debug("Jaunt reconnect failed:", e?.message);
-			}
-			return false;
-		}
-		void (async () => {
-			const reconnected = await tryReconnect();
-			if (!reconnected && token && !machine) {
-				setError(null);
-				void init();
-			}
-		})();
+		if (token && !machine && !error) void init();
 	}, []);
 
-	// Re-fetch checkpoints whenever the machine (re)connects, so the list
-	// survives closing and reopening the dialog.
-	useEffect(() => {
-		if (!machine) return;
-		void doListCheckpoints();
-	}, [machine]);
-
 	const init = async (useApi?: string, useToken?: string) => {
-		if (machineRef.current) return;
+		if (machine) return;
 		try {
 			setStatus("Initializing…");
 			const m = await jauntInit({
@@ -312,9 +248,8 @@ function JauntSettings({ onClose }: { onClose: () => void }) {
 				memMiB: 512,
 			});
 			setMachine(m);
-			machineRef.current = m;
-			localStorage.setItem(STORAGE_KEY, m.machine.link);
 			setStatus("Connected");
+			void doListCheckpoints();
 		} catch (e: any) {
 			setError(e?.message || "Jaunt init failed");
 			setStatus(null);
@@ -333,9 +268,8 @@ function JauntSettings({ onClose }: { onClose: () => void }) {
 				memMiB: 512,
 			});
 			setMachine(m);
-			machineRef.current = m;
-			localStorage.setItem(STORAGE_KEY, m.machine.link);
 			setStatus("Connection OK");
+			void doListCheckpoints();
 		} catch (e: any) {
 			setError(e?.message || "Connection failed");
 			setStatus(null);
@@ -344,40 +278,11 @@ function JauntSettings({ onClose }: { onClose: () => void }) {
 
 	const doSave = async () => {
 		if (!machine) return;
-		// If the machine was reconnected without a kernel (no full init),
-		// create a new machine with a kernel so we can save a checkpoint.
-		if (!machine.kernel) {
-			setStatus("Creating new machine…");
-			setMachine(null);
-			machineRef.current = null;
-			await init();
-			const newMachine = machineRef.current;
-			if (!newMachine || !newMachine.kernel) {
-				setError("Failed to create machine for checkpoint");
-				setStatus(null);
-				return;
-			}
-			try {
-				setStatus("Saving checkpoint…");
-				const result = await newMachine.save({ label: checkpointName || `checkpoint-${Date.now()}` });
-				setLink(result.link);
-				setLinkType("save");
-				setStatus("Checkpoint saved (lease-tied)");
-				await doListCheckpoints();
-			} catch (e: any) {
-				setError(e?.message || "Save failed");
-				setStatus(null);
-			}
-			return;
-		}
 		try {
 			setStatus("Saving checkpoint…");
-			// machine.save() ties the link to the active writer lease — the link
-			// only works while the source machine stays running.
 			const result = await machine.save({ label: checkpointName || `checkpoint-${Date.now()}` });
 			setLink(result.link);
-			setLinkType("save");
-			setStatus("Checkpoint saved (lease-tied)");
+			setStatus("Checkpoint saved");
 			await doListCheckpoints();
 		} catch (e: any) {
 			setError(e?.message || "Save failed");
@@ -389,12 +294,8 @@ function JauntSettings({ onClose }: { onClose: () => void }) {
 		if (!machine) return;
 		try {
 			setStatus("Creating share link…");
-			// machine.share() shares an EXISTING checkpoint by label/seq.
-			// With no selection, it shares the latest checkpoint.
-			const expiresInMs = shareExpiresInMs ? parseInt(shareExpiresInMs, 10) : undefined;
-			const result = await machine.share({ expiresInMs });
+			const result = await machine.share({});
 			setLink(result.link);
-			setLinkType("share");
 			setStatus("Share link created (independent)");
 		} catch (e: any) {
 			setError(e?.message || "Share failed");
@@ -402,31 +303,11 @@ function JauntSettings({ onClose }: { onClose: () => void }) {
 		}
 	};
 
-	const doStop = async () => {
+	const doListCheckpoints = async () => {
 		if (!machine) return;
 		try {
-			setStatus("Stopping machine…");
-			// Release the Jaunt server lease explicitly — machine.stop() stops
-			// the kernel but does not always release the server-side lease.
-			// Use recoverBrowserLease to clear any stale lease from a previous
-			// session (the previous tab/dialog is closed).
-			try {
-				await machine.jaunt.recoverBrowserLease(machine.machine.id, { previousTabClosed: true });
-			} catch {} // ignore if no lease to recover
-			await machine.stop();
-			setStatus("Machine stopped — lease released");
-		} catch (e: any) {
-			setError(e?.message || "Stop failed");
-			setStatus(null);
-		}
-	};
-
-	const doListCheckpoints = async () => {
-		const m = machineRef.current;
-		if (!m) return;
-		try {
 			setStatus("Listing checkpoints…");
-			const list = await m.checkpoints();
+			const list = await machine.checkpoints();
 			setCheckpoints((list || []).map((cp: any) => ({
 				label: cp.label || "unknown",
 				seq: cp.seq ?? 0,
@@ -444,22 +325,11 @@ function JauntSettings({ onClose }: { onClose: () => void }) {
 		if (!machine) return;
 		try {
 			setStatus("Rolling back…");
-			// Clear any stale server-side lease from a previous session so
-			// rollback can take a fresh lease.
-			try {
-				await machine.jaunt.recoverBrowserLease(machine.machine.id, { previousTabClosed: true });
-			} catch {} // ignore if no lease to recover
 			await machine.rollback({ label });
 			setStatus("Rolled back");
 			void doListCheckpoints();
 		} catch (e: any) {
-			if (e?.message?.includes("active lease")) {
-				setError("Rollback blocked: active lease. Close and reopen the Jaunt dialog to create a fresh machine, then try again.");
-			} else if (e?.message?.includes("get")) {
-				setError("Rollback failed: the machine may need to be restarted. Close and reopen the Jaunt dialog to create a fresh machine, then try again.");
-			} else {
-				setError(e?.message || "Rollback failed");
-			}
+			setError(e?.message || "Rollback failed");
 			setStatus(null);
 		}
 	};
@@ -516,28 +386,17 @@ function JauntSettings({ onClose }: { onClose: () => void }) {
 			{error && <div className="px-3 py-1 text-[11px]" style={{ color: "var(--color-err)" }}>{error}</div>}
 			<div className="px-3 pt-2 border-t border-ink/10">
 				<h3 className="text-xs font-semibold mb-1">Guest Checkpoints / Share Links</h3>
-				<JauntActionBtn label="Save checkpoint" onClick={doSave} disabled={!machine} title="Create a lease-tied checkpoint (link only works while this machine is running). If reconnected without a kernel, clicking this creates a new machine first." />
-				<JauntActionBtn label="List checkpoints" onClick={doListCheckpoints} disabled={!machine} title="Show all saved checkpoints with links and types" />
-				<JauntActionBtn label="Create share link" onClick={doShare} disabled={!machine || checkpoints.length === 0} title="Create an independent share link for the latest checkpoint (works after this tab closes). Save a checkpoint first." />
-				<JauntActionBtn label="Stop machine" onClick={doStop} disabled={!machine} title="Release the writer lease and stop the guest" />
+				<JauntActionBtn label="Save checkpoint" onClick={doSave} disabled={!machine} title="Create a lease-tied checkpoint on this machine" />
+				<JauntActionBtn label="List checkpoints" onClick={doListCheckpoints} disabled={!machine} title="Show all saved checkpoints with links" />
+				<JauntActionBtn label="Create share link" onClick={doShare} disabled={!machine || checkpoints.length === 0} title="Create an independent share link for the latest checkpoint (works after this tab closes)" />
 				{link && (
 					<div className="mt-1 px-1">
-						<label className="text-xs block mb-1">Checkpoint link ({linkType === "share" ? "independent" : "lease-tied"}):</label>
+						<label className="text-xs block mb-1">Checkpoint link:</label>
 						<div className="flex items-center gap-1">
 							<input type="text" value={link} readOnly className="flex-1 text-xs border rounded px-1 py-1" onClick={(e) => e.target.select()} />
 							<button onClick={() => navigator.clipboard.writeText(link || "")} className="text-xs ml-1">Copy</button>
 						</div>
 					</div>
-				)}
-				{shareExpiresInMs && (
-					<div className="mt-1 px-1">
-						<label className="text-xs block mb-1">Share expires in (ms):</label>
-						<input type="number" value={shareExpiresInMs} onChange={(e) => setShareExpiresInMs(e.target.value)}
-							placeholder="604800000" className="w-full text-xs border rounded px-1 py-1" />
-					</div>
-				)}
-				{!shareExpiresInMs && linkType === "share" && (
-					<div className="px-1 py-0.5 text-[10px] text-faint">Share links expire after 7 days by default.</div>
 				)}
 			</div>
 			<div className="px-3 pt-2 border-t border-ink/10">
@@ -555,7 +414,6 @@ function JauntSettings({ onClose }: { onClose: () => void }) {
 								title={cp.label}>
 								<span className="w-[60px] truncate">{cp.label}</span>
 								<span className="w-[16px] text-[10px] text-faint">#{cp.seq}</span>
-								<span className="w-[32px] text-[10px] text-faint">{cp.type}</span>
 								<input type="text" value={cp.link} readOnly className="flex-1 text-xs border-none bg-transparent" onClick={(e) => e.target.select()} />
 								<button onClick={() => doRollback(cp.label)} className="text-[10px] hover:text-err">Rollback</button>
 							</li>
