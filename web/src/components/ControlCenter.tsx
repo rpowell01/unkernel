@@ -51,7 +51,7 @@ import { openSection, openSettings, SETTINGS, SYSTEM } from "../sysapps.ts";
 import { openItem } from "../winmenu.tsx";
 import { isVisible, useWm } from "../wm.ts";
 import { openAbout } from "./About.tsx";
-import { jauntInit, type JauntMachine } from "../jaunt-integration.ts";
+import { jauntInit, jauntRestore, type JauntMachine } from "../jaunt-integration.ts";
 import { DisplayIcon, FullscreenIcon, LayersIcon, LogIcon, PauseIcon, PlayIcon, RebootIcon, ShuffleIcon, Triangle } from "./icons.tsx";
 import { menuKeys } from "./KeyHint.tsx";
 import type { MenuEntry, MenuItem } from "./Menu.tsx";
@@ -336,10 +336,14 @@ function JauntSettings({ onClose }: { onClose: () => void }) {
 	};
 
 	const doRestore = async () => {
-		if (!machine) return;
+		if (!restoreLink) return;
 		try {
 			setStatus("Restoring…");
-			await machine.restore(restoreLink);
+			await jauntRestore({
+				link: restoreLink,
+				token: token || undefined,
+				apiUrl: api || undefined,
+			});
 			setStatus("Restored");
 		} catch (e: any) {
 			setError(e?.message || "Restore failed");
