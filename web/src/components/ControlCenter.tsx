@@ -408,9 +408,11 @@ function JauntSettings({ onClose }: { onClose: () => void }) {
 			setStatus("Stopping machine…");
 			// Release the Jaunt server lease explicitly — machine.stop() stops
 			// the kernel but does not always release the server-side lease.
+			// Use recoverBrowserLease to clear any stale lease from a previous
+			// session (the previous tab/dialog is closed).
 			try {
-				await machine.jaunt.release(machine.machine.id, machine.machine.leaseId);
-			} catch {} // ignore if already released
+				await machine.jaunt.recoverBrowserLease(machine.machine.id, { previousTabClosed: true });
+			} catch {} // ignore if no lease to recover
 			await machine.stop();
 			setStatus("Machine stopped — lease released");
 		} catch (e: any) {
@@ -442,12 +444,11 @@ function JauntSettings({ onClose }: { onClose: () => void }) {
 		if (!machine) return;
 		try {
 			setStatus("Rolling back…");
-			// Release any existing server-side lease before rollback so the
-			// rollback can take a fresh lease. machine.stop() stops the kernel
-			// but does not always release the Jaunt server lease.
+			// Clear any stale server-side lease from a previous session so
+			// rollback can take a fresh lease.
 			try {
-				await machine.jaunt.release(machine.machine.id, machine.machine.leaseId);
-			} catch {} // ignore if already released
+				await machine.jaunt.recoverBrowserLease(machine.machine.id, { previousTabClosed: true });
+			} catch {} // ignore if no lease to recover
 			await machine.rollback({ label });
 			setStatus("Rolled back");
 			void doListCheckpoints();
