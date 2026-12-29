@@ -20,6 +20,7 @@
 import { useRef, useState, type ReactNode } from "react";
 import { BootSlot } from "../../components/BootIndicator.tsx";
 import type { CcClose } from "../../components/ControlCenter.tsx";
+import { JauntButton } from "../../components/TopBar.tsx";
 import { useTick } from "../../hooks.ts";
 import { KW } from "../../kw.ts";
 import { useMedia } from "../../media.ts";
@@ -116,6 +117,7 @@ export function Panel() {
 				<PanelButton id="gn-status" label={`System: ${label}`} pop="dialog" open={!!pop && pop.view !== "date"} onClick={(kb) => toggle("qs", kb)} className="gn-status">
 					<StatusIcons />
 				</PanelButton>
+				<JauntButton />
 			</div>
 			{pop?.view === "date" && <DateMenu anchorId="gn-date-anchor" kb={pop.kb} inside={inside} onClose={close} />}
 			{pop?.view === "qs" && <QuickSettings anchorId="gn-status" kb={pop.kb} inside={inside} onClose={close} onApplet={(id, kb) => setPop({ view: id, kb })} />}
