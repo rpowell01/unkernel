@@ -415,10 +415,11 @@ function JauntSettings({ onClose }: { onClose: () => void }) {
 	};
 
 	const doListCheckpoints = async () => {
-		if (!machine) return;
+		const m = machineRef.current;
+		if (!m) return;
 		try {
 			setStatus("Listing checkpoints…");
-			const list = await machine.checkpoints();
+			const list = await m.checkpoints();
 			setCheckpoints((list || []).map((cp: any) => ({
 				label: cp.label || "unknown",
 				seq: cp.seq ?? 0,
@@ -434,34 +435,6 @@ function JauntSettings({ onClose }: { onClose: () => void }) {
 
 	const doRollback = async (label: string) => {
 		if (!machine) return;
-		// Rollback requires a kernel to restore to — a reconnected machine
-		// (no full init) has no kernel, so create a new machine first.
-		if (!machine.kernel) {
-			setStatus("Creating new machine…");
-			setMachine(null);
-			machineRef.current = null;
-			await init();
-			const newMachine = machineRef.current;
-			if (!newMachine || !newMachine.kernel) {
-				setError("Failed to create machine for rollback");
-				setStatus(null);
-				return;
-			}
-			try {
-				setStatus("Rolling back…");
-				await newMachine.rollback({ label });
-				setStatus("Rolled back");
-				void doListCheckpoints();
-			} catch (e: any) {
-				if (e?.message?.includes("active lease")) {
-					setError("Rollback blocked: active lease. Click 'Stop machine' to release the lease, then try again.");
-				} else {
-					setError(e?.message || "Rollback failed");
-				}
-				setStatus(null);
-			}
-			return;
-		}
 		try {
 			setStatus("Rolling back…");
 			await machine.rollback({ label });

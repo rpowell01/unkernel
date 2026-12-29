@@ -139,6 +139,7 @@ export async function jauntReconnect(opts: {
   const jaunt = new Jaunt({
     apiUrl: apiUrl,
     token: token,
+    createKernel: (opts: CreateKernelOptions) => createKernelOn(webPlatform(kernelUrl), opts),
     codec: wasmCodec(),
   });
 
