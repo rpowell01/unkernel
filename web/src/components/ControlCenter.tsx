@@ -260,14 +260,20 @@ function JauntSettings({ onClose }: { onClose: () => void }) {
 					setMachine(m);
 					setStatus("Connected");
 					void doListCheckpoints();
+					return true;
 				}
 			} catch (e: any) {
 				// Reconnection failed — fall through to init() below
 				console.debug("Jaunt reconnect failed:", e?.message);
 			}
+			return false;
 		}
-		void tryReconnect();
-		if (token && !machine && !error) void init();
+		void (async () => {
+			const reconnected = await tryReconnect();
+			if (!reconnected && token && !machine && !error) {
+				void init();
+			}
+		})();
 	}, []);
 
 	// Re-fetch checkpoints whenever the machine (re)connects, so the list
