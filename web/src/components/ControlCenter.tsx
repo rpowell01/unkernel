@@ -207,6 +207,7 @@ function JauntSettings({ onClose }: { onClose: () => void }) {
 	const [restoreLink, setRestoreLink] = useState<string>("");
 	const [checkpoints, setCheckpoints] = useState<{ label: string; seq: number; link: string; type: string }[]>([]);
 	const [checkpointName, setCheckpointName] = useState<string>("");
+	const [configLoading, setConfigLoading] = useState(false);
 
 	const loadConfig = async () => {
 		setConfigLoading(true);
