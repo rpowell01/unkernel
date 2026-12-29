@@ -187,10 +187,10 @@ function JauntRow({ label, children, right }: { label: string; children?: React.
 }
 
 /** Jaunt settings action button. */
-function JauntActionBtn({ label, onClick, disabled, className = "" }: { label: string; onClick: () => void; disabled?: boolean; className?: string }) {
+function JauntActionBtn({ label, onClick, disabled, className = "", title }: { label: string; onClick: () => void; disabled?: boolean; className?: string; title?: string }) {
 	return (
-		<button type="button" onClick={onClick} disabled={disabled}
-			className={`text-left py-1.5 text-sm hover:bg-black/5 rounded ${className}`}>
+		<button type="button" onClick={onClick} disabled={disabled} title={title}
+			className={`w-full text-left py-2 text-sm border border-ink rounded hover:bg-ink/5 disabled:opacity-50 disabled:hover:bg-transparent ${className}`}>
 			{label}
 		</button>
 	);
@@ -246,6 +246,13 @@ function JauntSettings({ onClose }: { onClose: () => void }) {
 		void loadConfig();
 		if (token && !machine && !error) void init();
 	}, []);
+
+	// Re-fetch checkpoints whenever the machine (re)connects, so the list
+	// survives closing and reopening the dialog.
+	useEffect(() => {
+		if (!machine) return;
+		void doListCheckpoints();
+	}, [machine]);
 
 	const init = async (useApi?: string, useToken?: string) => {
 		if (machine) return;
@@ -305,8 +312,10 @@ function JauntSettings({ onClose }: { onClose: () => void }) {
 		if (!machine) return;
 		try {
 			setStatus("Creating share link…");
+			// machine.share() shares an EXISTING checkpoint by label/seq.
+			// With no selection, it shares the latest checkpoint.
 			const expiresInMs = shareExpiresInMs ? parseInt(shareExpiresInMs, 10) : undefined;
-			const result = await machine.share({ label: `checkpoint-${Date.now()}`, expiresInMs });
+			const result = await machine.share({ expiresInMs });
 			setLink(result.link);
 			setLinkType("share");
 			setStatus("Share link created (independent)");
@@ -405,13 +414,11 @@ function JauntSettings({ onClose }: { onClose: () => void }) {
 			{status && <div className="px-3 py-1 text-[11px]" style={{ color: "var(--color-ok)" }}>{status}</div>}
 			{error && <div className="px-3 py-1 text-[11px]" style={{ color: "var(--color-err)" }}>{error}</div>}
 			<div className="px-3 pt-2 border-t border-ink/10">
-				<h3 className="text-xs font-semibold mb-1">Guest checkpoint</h3>
-				<div className="flex flex-wrap gap-1">
-					<JauntActionBtn label="Save checkpoint" onClick={doSave} disabled={!machine} />
-					<JauntActionBtn label="Share link" onClick={doShare} disabled={!machine} />
-					<JauntActionBtn label="Stop machine" onClick={doStop} disabled={!machine} />
-					<JauntActionBtn label="List checkpoints" onClick={doListCheckpoints} disabled={!machine} />
-				</div>
+				<h3 className="text-xs font-semibold mb-1">Guest Checkpoints / Share Links</h3>
+				<JauntActionBtn label="Save checkpoint" onClick={doSave} disabled={!machine} title="Create a lease-tied checkpoint (link only works while this machine is running)" />
+				<JauntActionBtn label="List checkpoints" onClick={doListCheckpoints} disabled={!machine} title="Show all saved checkpoints with links and types" />
+				<JauntActionBtn label="Create share link" onClick={doShare} disabled={!machine} title="Create an independent share link for the latest checkpoint (works after this tab closes)" />
+				<JauntActionBtn label="Stop machine" onClick={doStop} disabled={!machine} title="Release the writer lease and stop the guest" />
 				{link && (
 					<div className="mt-1 px-1">
 						<label className="text-xs block mb-1">Checkpoint link ({linkType === "share" ? "independent" : "lease-tied"}):</label>
