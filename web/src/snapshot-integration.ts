@@ -81,7 +81,10 @@ export async function snapshotCreate(vm: any, label: string): Promise<SnapshotIn
 		body: snapshotBytes as unknown as BodyInit,
 		headers: { "content-type": "application/octet-stream" },
 	});
-	if (!res.ok) throw new Error(`Snapshot upload failed: ${res.status}`);
+	if (!res.ok) {
+		const body = await res.text().catch(() => "");
+		throw new Error(`Snapshot upload failed: ${res.status} ${body}`);
+	}
 
 	return { id, label, createdAt: new Date().toISOString(), size: snapshotBytes.length };
 }
