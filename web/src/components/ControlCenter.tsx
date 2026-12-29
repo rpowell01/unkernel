@@ -51,7 +51,7 @@ import { openSection, openSettings, SETTINGS, SYSTEM } from "../sysapps.ts";
 import { openItem } from "../winmenu.tsx";
 import { isVisible, useWm } from "../wm.ts";
 import { openAbout } from "./About.tsx";
-import { jauntInit, type JauntMachine } from "../jaunt-integration.ts";
+import { jauntInit, jauntReconnect, type JauntMachine } from "../jaunt-integration.ts";
 import { DisplayIcon, FullscreenIcon, LayersIcon, LogIcon, PauseIcon, PlayIcon, RebootIcon, ShuffleIcon, Triangle } from "./icons.tsx";
 import { menuKeys } from "./KeyHint.tsx";
 import type { MenuEntry, MenuItem } from "./Menu.tsx";
@@ -198,6 +198,7 @@ function JauntActionBtn({ label, onClick, disabled, className = "", title }: { l
 
 /** Jaunt checkpoint/restore settings panel, rendered inside Control Center popover. */
 function JauntSettings({ onClose }: { onClose: () => void }) {
+	const STORAGE_KEY = "unkernel-jaunt-machine-link";
 	const [api, setApi] = useState(typeof __VITE_JAUNT_API__ !== "undefined" ? __VITE_JAUNT_API__ : "");
 	const [token, setToken] = useState(typeof __VITE_JAUNT_TOKEN__ !== "undefined" ? __VITE_JAUNT_TOKEN__ : "");
 	const [machine, setMachine] = useState<JauntMachine | null>(null);
@@ -244,6 +245,28 @@ function JauntSettings({ onClose }: { onClose: () => void }) {
 
 	useEffect(() => {
 		void loadConfig();
+		// On mount, try to reconnect to an existing machine from localStorage
+		// so checkpoints survive closing and reopening the dialog.
+		async function tryReconnect() {
+			try {
+				const stored = localStorage.getItem(STORAGE_KEY);
+				if (stored && token && !machine && !error) {
+					setStatus("Reconnecting…");
+					const m = await jauntReconnect({
+						link: stored,
+						token,
+						apiUrl: api || undefined,
+					});
+					setMachine(m);
+					setStatus("Connected");
+					void doListCheckpoints();
+				}
+			} catch (e: any) {
+				// Reconnection failed — fall through to init() below
+				console.debug("Jaunt reconnect failed:", e?.message);
+			}
+		}
+		void tryReconnect();
 		if (token && !machine && !error) void init();
 	}, []);
 
@@ -266,6 +289,7 @@ function JauntSettings({ onClose }: { onClose: () => void }) {
 				memMiB: 512,
 			});
 			setMachine(m);
+			localStorage.setItem(STORAGE_KEY, m.machine.link);
 			setStatus("Connected");
 		} catch (e: any) {
 			setError(e?.message || "Jaunt init failed");
@@ -285,6 +309,7 @@ function JauntSettings({ onClose }: { onClose: () => void }) {
 				memMiB: 512,
 			});
 			setMachine(m);
+			localStorage.setItem(STORAGE_KEY, m.machine.link);
 			setStatus("Connection OK");
 		} catch (e: any) {
 			setError(e?.message || "Connection failed");

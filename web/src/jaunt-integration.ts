@@ -119,6 +119,58 @@ export async function jauntInit(opts: {
   };
 }
 
+/**
+ * Reconnect to an existing Jaunt machine by link.
+ * Used when the JauntSettings dialog reopens: instead of creating a new
+ * machine (which gets a new server ID and loses its checkpoints), we
+ * reconnect to the existing machine so checkpoints are still visible.
+ */
+export async function jauntReconnect(opts: {
+  link: string;
+  token?: string;
+  apiUrl?: string;
+}): Promise<JauntMachine> {
+  const token = opts.token || JAUNT_TOKEN;
+  const apiUrl = opts.apiUrl || JAUNT_API;
+  if (!token) {
+    throw new Error("Jaunt owner token is required. Set VITE_JAUNT_TOKEN environment variable.");
+  }
+
+  const jaunt = new Jaunt({
+    apiUrl: apiUrl,
+    token: token,
+    codec: wasmCodec(),
+  });
+
+  // connect() parses the machine ID and key from the link's hash fragment
+  const machine = jaunt.connect(opts.link);
+
+  return {
+    kernel: null,
+    jaunt,
+    machine,
+    platform: null,
+    async save(opts: { label: string; stop?: boolean }) {
+      throw new Error("Save requires a full machine init — use 'Save checkpoint' after reconnecting with a kernel");
+    },
+    async restore(link: string) {
+      return await jaunt.resumeMachine(link);
+    },
+    async share(opts?: { label?: string; expiresInMs?: number }) {
+      return await machine.share(opts);
+    },
+    async checkpoints() {
+      return await machine.checkpoints();
+    },
+    async rollback(opts: { label?: string; seq?: number }) {
+      return await machine.rollback(opts);
+    },
+    async stop() {
+      return await machine.stop();
+    },
+  };
+}
+
 /** Jaunt machine interface */
 export interface JauntMachine {
   kernel: any;
