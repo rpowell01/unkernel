@@ -434,17 +434,20 @@ function JauntSettings({ onClose }: { onClose: () => void }) {
 
 	const doRollback = async (label: string) => {
 		if (!machine) return;
+		// Rollback requires a kernel to restore to — a reconnected machine
+		// (no full init) has no kernel, so rollback cannot proceed.
+		if (!machine.kernel) {
+			setError("Rollback requires a full machine init — close and reopen the dialog to create a new machine, then try again.");
+			setStatus(null);
+			return;
+		}
 		try {
 			setStatus("Rolling back…");
 			await machine.rollback({ label });
 			setStatus("Rolled back");
 			void doListCheckpoints();
 		} catch (e: any) {
-			if (e?.message?.includes("active lease")) {
-				setError("Rollback blocked: the machine has an active lease from a previous session. Click 'Stop machine' to release the lease, then try again.");
-			} else {
-				setError(e?.message || "Rollback failed");
-			}
+			setError(e?.message?.includes("get") ? "Rollback failed: the machine may need to be restarted. Close and reopen the Jaunt dialog to create a fresh machine, then try again." : e?.message || "Rollback failed");
 			setStatus(null);
 		}
 	};
