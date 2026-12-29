@@ -176,11 +176,11 @@ export function BarPopover({ id, label, width, anchorId, kb, inside, onClose, ch
 }
 
 /** Jaunt settings row: label + input + optional right button. */
-function JauntRow({ label, input, right }: { label: string; input: React.ReactNode; right?: React.ReactNode }) {
+function JauntRow({ label, children, right }: { label: string; children?: React.ReactNode; right?: React.ReactNode }) {
 	return (
 		<div className="flex items-center gap-2 px-3 py-2 text-[12px]">
 			<span className="w-[110px] text-faint">{label}</span>
-			<div className="flex-1">{input}</div>
+			<div className="flex-1">{children}</div>
 			{right && <div className="flex-none">{right}</div>}
 		</div>
 	);
