@@ -147,7 +147,7 @@ export async function snapshotList(): Promise<SnapshotInfo[]> {
 	// Now safe to parse JSON
 	let data;
 	try {
-		data = await res.json();
+		data = JSON.parse(text);
 	} catch (e) {
 		throw new Error(`Snapshot list failed: Invalid JSON response from server. Details: ${text.substring(0, 200)}`);
 	}
@@ -172,7 +172,7 @@ export async function snapshotCreateUrl(label: string): Promise<{ id: string; ur
 	// Now safe to parse JSON
 	let data: { id: string; url: string };
 	try {
-		data = await res.json();
+		data = JSON.parse(text);
 	} catch (e) {
 		throw new Error(`Snapshot create failed: Invalid JSON response from server. Details: ${text.substring(0, 200)}`);
 	}
@@ -193,7 +193,7 @@ export async function snapshotGetUrl(id: string): Promise<string> {
 	// Now safe to parse JSON
 	let data: { url: string };
 	try {
-		data = await res.json();
+		data = JSON.parse(text);
 	} catch (e) {
 		throw new Error(`Snapshot URL failed: Invalid JSON response from server. Details: ${text.substring(0, 200)}`);
 	}
@@ -252,7 +252,7 @@ export async function snapshotCreate(
 	// Now safe to parse JSON
 	let initData: { uploadId: string; partUrls: string[] };
 	try {
-		initData = await initRes.json();
+		initData = JSON.parse(initText);
 	} catch (e) {
 		throw new Error(`Snapshot multipart init failed: Invalid JSON response from server. Details: ${initText.substring(0, 200)}`);
 	}
