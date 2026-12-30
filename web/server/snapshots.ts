@@ -68,130 +68,150 @@ export default defineHandler(async (event) => {
 
 	// POST /api/snapshots — create a snapshot entry and return a presigned PUT URL
 	if (method === "POST" && path === "/api/snapshots") {
-		const id = crypto.randomUUID();
-		const label = `snapshot-${Date.now()}`;
+		try {
+			const id = crypto.randomUUID();
+			const label = `snapshot-${Date.now()}`;
 
-		const putCommand = new PutObjectCommand({
-			Bucket: BUCKET,
-			Key: `snapshots/${id}`,
-		});
+			const putCommand = new PutObjectCommand({
+				Bucket: BUCKET,
+				Key: `snapshots/${id}`,
+			});
 
-		const putUrl = await getSignedUrl(s3, putCommand, { expiresIn: 3600 });
+			const putUrl = await getSignedUrl(s3, putCommand, { expiresIn: 3600 });
 
-		snapshots.set(id, { id, label, createdAt: new Date().toISOString() });
+			snapshots.set(id, { id, label, createdAt: new Date().toISOString() });
 
-		return { id, url: putUrl };
+			return { id, url: putUrl };
+		} catch (e: any) {
+			return { error: e.message || "Snapshot create failed", status: 500 };
+		}
 	}
 
 	// POST /api/snapshots/:id/multipart/init — initiate multipart upload, return presigned part URLs
 	if (method === "POST" && path.match(/^\/api\/snapshots\/[^/]+\/multipart\/init$/)) {
-		const parts = path.split("/").filter(Boolean);
-		const id = parts[2];
-		const snapshot = snapshots.get(id);
-		if (!snapshot) throw new Error("Snapshot not found");
+		try {
+			const parts = path.split("/").filter(Boolean);
+			const id = parts[2];
+			const snapshot = snapshots.get(id);
+			if (!snapshot) throw new Error("Snapshot not found");
 
-		const body = await readBody(event);
-		const totalParts = Number(body.totalParts);
-		if (!totalParts || totalParts < 1) throw new Error("Invalid totalParts");
+			const body = await readBody(event);
+			const totalParts = Number(body.totalParts);
+			if (!totalParts || totalParts < 1) throw new Error("Invalid totalParts");
 
-		// Initiate multipart upload
-		const createResult = await s3.send(new CreateMultipartUploadCommand({
-			Bucket: BUCKET,
-			Key: `snapshots/${id}`,
-		}));
-		const UploadId = createResult.UploadId;
-		if (!UploadId) throw new Error("Failed to initiate multipart upload");
-
-		// Generate presigned PUT URLs for each part
-		const partUrls: string[] = [];
-		for (let i = 1; i <= totalParts; i++) {
-			const uploadPartCommand = new UploadPartCommand({
+			// Initiate multipart upload
+			const createResult = await s3.send(new CreateMultipartUploadCommand({
 				Bucket: BUCKET,
 				Key: `snapshots/${id}`,
-				UploadId: UploadId as string,
-				PartNumber: i,
-			});
-			const partUrl = await getSignedUrl(s3, uploadPartCommand, { expiresIn: 3600 });
-			partUrls.push(partUrl);
+			}));
+			const UploadId = createResult.UploadId;
+			if (!UploadId) throw new Error("Failed to initiate multipart upload");
+
+			// Generate presigned PUT URLs for each part
+			const partUrls: string[] = [];
+			for (let i = 1; i <= totalParts; i++) {
+				const uploadPartCommand = new UploadPartCommand({
+					Bucket: BUCKET,
+					Key: `snapshots/${id}`,
+					UploadId: UploadId as string,
+					PartNumber: i,
+				});
+				const partUrl = await getSignedUrl(s3, uploadPartCommand, { expiresIn: 3600 });
+				partUrls.push(partUrl);
+			}
+
+			multipartUploads.set(id, { uploadId: UploadId, totalParts, completedParts: 0 });
+
+			return { uploadId: UploadId, partUrls };
+		} catch (e: any) {
+			return { error: e.message || "Snapshot multipart init failed", status: 500 };
 		}
-
-		multipartUploads.set(id, { uploadId: UploadId, totalParts, completedParts: 0 });
-
-		return { uploadId: UploadId, partUrls };
 	}
 
 	// POST /api/snapshots/:id/multipart/complete — complete multipart upload
 	if (method === "POST" && path.match(/^\/api\/snapshots\/[^/]+\/multipart\/complete$/)) {
-		const parts = path.split("/").filter(Boolean);
-		const id = parts[2];
-		const snapshot = snapshots.get(id);
-		if (!snapshot) throw new Error("Snapshot not found");
+		try {
+			const parts = path.split("/").filter(Boolean);
+			const id = parts[2];
+			const snapshot = snapshots.get(id);
+			if (!snapshot) throw new Error("Snapshot not found");
 
-		const body = await readBody(event);
-		const { uploadId, parts: completedParts } = body as { uploadId: string; parts: any[] };
-		if (!uploadId || !completedParts) throw new Error("Missing uploadId or parts");
+			const body = await readBody(event);
+			const { uploadId, parts: completedParts } = body as { uploadId: string; parts: any[] };
+			if (!uploadId || !completedParts) throw new Error("Missing uploadId or parts");
 
-		const completeCommand = new CompleteMultipartUploadCommand({
-			Bucket: BUCKET,
-			Key: `snapshots/${id}`,
-			UploadId: uploadId as string,
-			MultipartUpload: {
-				Parts: completedParts.map((p: any) => ({
-					PartNumber: p.partNumber,
-					ETag: p.etag,
-				})),
-			},
-		});
-		await s3.send(completeCommand);
+			const completeCommand = new CompleteMultipartUploadCommand({
+				Bucket: BUCKET,
+				Key: `snapshots/${id}`,
+				UploadId: uploadId as string,
+				MultipartUpload: {
+					Parts: completedParts.map((p: any) => ({
+						PartNumber: p.partNumber,
+						ETag: p.etag,
+					})),
+				},
+			});
+			await s3.send(completeCommand);
 
-		multipartUploads.delete(id);
+			multipartUploads.delete(id);
 
-		return { success: true };
+			return { success: true };
+		} catch (e: any) {
+			return { error: e.message || "Snapshot multipart complete failed", status: 500 };
+		}
 	}
 
 	// POST /api/snapshots/:id/multipart/abort — abort multipart upload
 	if (method === "POST" && path.match(/^\/api\/snapshots\/[^/]+\/multipart\/abort$/)) {
-		const parts = path.split("/").filter(Boolean);
-		const id = parts[2];
-		const snapshot = snapshots.get(id);
-		if (!snapshot) throw new Error("Snapshot not found");
-
-		const body = await readBody(event);
-		const { uploadId } = body as { uploadId: string };
-		if (!uploadId) throw new Error("Missing uploadId");
-
 		try {
-			const abortCommand = new AbortMultipartUploadCommand({
-				Bucket: BUCKET,
-				Key: `snapshots/${id}`,
-				UploadId: uploadId as string,
-			});
-			await s3.send(abortCommand);
-		} catch {} // ignore abort errors
+			const parts = path.split("/").filter(Boolean);
+			const id = parts[2];
+			const snapshot = snapshots.get(id);
+			if (!snapshot) throw new Error("Snapshot not found");
 
-		multipartUploads.delete(id);
+			const body = await readBody(event);
+			const { uploadId } = body as { uploadId: string };
+			if (!uploadId) throw new Error("Missing uploadId");
 
-		return { success: true };
+			try {
+				const abortCommand = new AbortMultipartUploadCommand({
+					Bucket: BUCKET,
+					Key: `snapshots/${id}`,
+					UploadId: uploadId as string,
+				});
+				await s3.send(abortCommand);
+			} catch {} // ignore abort errors
+
+			multipartUploads.delete(id);
+
+			return { success: true };
+		} catch (e: any) {
+			return { error: e.message || "Snapshot multipart abort failed", status: 500 };
+		}
 	}
 
 	// GET /api/snapshots/:id/url — get a presigned GET URL for downloading
 	if (method === "GET" && path.startsWith("/api/snapshots/") && path.endsWith("/url")) {
-		const parts = path.split("/").filter(Boolean);
-		const id = parts[parts.length - 2];
-		if (!id) throw new Error("Invalid snapshot ID");
-		const snapshot = snapshots.get(id);
-		if (!snapshot) {
-			throw new Error("Snapshot not found");
+		try {
+			const parts = path.split("/").filter(Boolean);
+			const id = parts[parts.length - 2];
+			if (!id) throw new Error("Invalid snapshot ID");
+			const snapshot = snapshots.get(id);
+			if (!snapshot) {
+				throw new Error("Snapshot not found");
+			}
+
+			const getCommand = new GetObjectCommand({
+				Bucket: BUCKET,
+				Key: `snapshots/${id}`,
+			});
+
+			const getUrl = await getSignedUrl(s3, getCommand, { expiresIn: 3600 });
+
+			return { url: getUrl };
+		} catch (e: any) {
+			return { error: e.message || "Snapshot URL failed", status: 500 };
 		}
-
-		const getCommand = new GetObjectCommand({
-			Bucket: BUCKET,
-			Key: `snapshots/${id}`,
-		});
-
-		const getUrl = await getSignedUrl(s3, getCommand, { expiresIn: 3600 });
-
-		return { url: getUrl };
 	}
 
 	throw new Error("Not found");
