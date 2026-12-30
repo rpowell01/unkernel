@@ -80,9 +80,6 @@ export function Tray() {
 	const errors = useStore((s) => s.errors.length);
 	const label = useStore((s) => s.label);
 	const section = useFocusedSection();
-	/** The snapshot VM for the Control Center's snapshot settings: kept here so it
-	 *  survives closing and re-opening the Control Center popover. */
-	const [snapshotVm, setSnapshotVm] = useState<any>(null);
 	const toggle = (view: string, kb: boolean) => setPop((p) => (p?.view === view ? null : { view, kb }));
 	const anchor = (view: string) => (view === CC ? "tb-status" : `tb-${view}`);
 	// An applet's icon that goes while its panel is open (the data disk or a device gone): the panel goes too.
@@ -119,7 +116,7 @@ export function Tray() {
 				<Glyph name="computer16" size={16} /><span id="tb-status-label" className="sr-only">{label}</span>
 			</button>
 			<Clock />
-			{pop?.view === CC && <ControlCenter anchorId="tb-status" kb={pop.kb} inside={onControl} onClose={close} snapshotVm={snapshotVm} setSnapshotVm={setSnapshotVm} />}
+			{pop?.view === CC && <ControlCenter anchorId="tb-status" kb={pop.kb} inside={onControl} onClose={close} />}
 			{applet && pop && <applet.Panel key={applet.id} anchorId={anchor(applet.id)} kb={pop.kb} inside={onControl} onClose={close} />}
 		</div>
 	);

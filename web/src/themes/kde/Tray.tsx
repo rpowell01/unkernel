@@ -14,7 +14,7 @@
 // in the expander opens its popup from the arrow. One popup at a time
 // (state.ts); its item is highlighted on the panel's top edge while it is
 // open (aria-expanded). A press keeps the keyboard focus where it is.
-import { useState, type ComponentType } from "react";
+import type { ComponentType } from "react";
 import type { AppletItemProps } from "../../components/applets/Applet.tsx";
 import { BluetoothItem, BluetoothPanel } from "../../components/applets/Bluetooth.tsx";
 import { CpuItem, CpuPanel } from "../../components/applets/Cpu.tsx";
@@ -74,9 +74,6 @@ export function Tray() {
 	const label = useStore((s) => s.label);
 	const suspended = useStore((s) => s.suspended);
 	const section = useFocusedSection();
-	/** The snapshot VM for the Control Center's snapshot settings: kept here so it
-	 *  survives closing and re-opening the Control Center popover. */
-	const [snapshotVm, setSnapshotVm] = useState<any>(null);
 	const hiddenOpen = HIDDEN.find((a) => a.id === pop?.view);
 	const applet = SHOWN.find((a) => a.id === pop?.view) ?? hiddenOpen;
 	const anchor = hiddenOpen ? EXPANDER : applet ? `tb-${applet.id}` : "";
@@ -102,7 +99,7 @@ export function Tray() {
 				onMouseDown={(e) => e.preventDefault()} onClick={(e) => togglePop("cc", e.detail === 0)}>
 				<ControlIcon size={16} /><span id="tb-status-label" className="sr-only">{label}</span>
 			</button>
-			{ccOn && <ControlCenter anchorId="tb-status" kb={pop.kb} inside={onControl} onClose={closer("tb-status")} snapshotVm={snapshotVm} setSnapshotVm={setSnapshotVm} />}
+			{ccOn && <ControlCenter anchorId="tb-status" kb={pop.kb} inside={onControl} onClose={closer("tb-status")} />}
 			{applet && pop && <applet.Panel key={applet.id} anchorId={anchor} kb={pop.kb} inside={onControl} onClose={closer(anchor)} />}
 			{trayOn && (
 				<BarPopover id="kde-tray-popup" label="Status and Notifications" width={360} anchorId={EXPANDER} kb={pop.kb} inside={onControl} onClose={closer(EXPANDER)}>

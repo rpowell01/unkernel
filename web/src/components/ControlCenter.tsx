@@ -203,7 +203,7 @@ function SnapshotActionBtn({ label, onClick, disabled, className = "", title }: 
  *  Uses unkernel's native vm.snapshot() API to capture and restore guest state.
  *  Snapshots are stored in S3-compatible storage via presigned URLs.
  */
-function SnapshotSettings({ onClose, vm, setVm }: { onClose: () => void; vm: any; setVm: (vm: any) => void }) {
+function SnapshotSettings({ onClose }: { onClose: () => void }) {
 	const [api, setApi] = useState(typeof __VITE_SNAPSHOT_API__ !== "undefined" ? __VITE_SNAPSHOT_API__ : "");
 	const [token, setToken] = useState(typeof __VITE_SNAPSHOT_TOKEN__ !== "undefined" ? __VITE_SNAPSHOT_TOKEN__ : "");
 	const [error, setError] = useState<string | null>(null);
@@ -212,6 +212,8 @@ function SnapshotSettings({ onClose, vm, setVm }: { onClose: () => void; vm: any
 	const [snapshotName, setSnapshotName] = useState("");
 	const [restoreId, setRestoreId] = useState("");
 	const [configLoading, setConfigLoading] = useState(false);
+	const vm = KW.snapshotVm;
+	const setVm = (v: any) => { KW.snapshotVm = v; };
 
 	const loadConfig = async () => {
 		setConfigLoading(true);
@@ -374,11 +376,7 @@ function SnapshotSettings({ onClose, vm, setVm }: { onClose: () => void; vm: any
 }
 
 /** The Control Center (#tb-cc): the state, quick settings, About and the system apps, power. */
-export function ControlCenter(props: PopoverProps & {
-	/** The snapshot VM, lifted to TopBar so it survives closing/re-opening the popover. */
-	snapshotVm: any;
-	setSnapshotVm: (vm: any) => void;
-}) {
+export function ControlCenter(props: PopoverProps) {
 	const ui = KW.ui!;
 	const cfg = KW.config;
 	const st = useStats("lite");
@@ -393,7 +391,6 @@ export function ControlCenter(props: PopoverProps & {
 	const random = useDesktop((s) => s.prefs.wallpaper.kind === "random");
 	const rolling = useDesktop((s) => s.pending === "random");
 	const [snapshotOpen, setSnapshotOpen] = useState(false);
-	const { snapshotVm, setSnapshotVm } = props;
 
 	const up = ph === "running" || ph === "held" || ph === "suspending" ? st.guest?.raw.uptime ?? null : null;
 	const tiles = (pick: (it: MenuItem) => void): ReactNode[] => {
@@ -442,7 +439,7 @@ export function ControlCenter(props: PopoverProps & {
 								</button>
 							</div>
 							<Sep />
-							<SnapshotSettings onClose={() => setSnapshotOpen(false)} vm={snapshotVm} setVm={setSnapshotVm} />
+							<SnapshotSettings onClose={() => setSnapshotOpen(false)} />
 						</>
 					) : (
 						<>

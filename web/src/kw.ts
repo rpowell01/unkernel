@@ -120,6 +120,10 @@ export interface KWGlobal {
 	wayland?: typeof import("./wayland.ts").waylandApi;
 	/** The guest preview's Browser window (preview.ts): open(port) opens or focuses it there (false: not a port), close(), and the /vm/ URL of a guest port. */
 	preview?: { open(port?: number | string): boolean; close(): void; url(port: number, path?: string): string };
+	/** The snapshot VM for the Control Center's snapshot settings: persists across Control Center open/close. */
+	snapshotVm?: any;
+	/** Set the snapshot VM (used by Control Center's snapshot settings). */
+	setSnapshotVm?: (vm: any) => void;
 	[key: string]: unknown;
 }
 
