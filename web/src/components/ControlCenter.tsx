@@ -305,6 +305,8 @@ function SnapshotSettings({ onClose }: { onClose: () => void }) {
 			const kernel = await createKernelOn(platform, {
 				cpus: 1,
 				memoryMiB: 512,
+				cmdline: "console=hvc0 rdinit=/init",
+				disks: [{ kind: "data", template: "bundled", mode: "persistent" }],
 				restore: snap,
 			});
 			setVm(kernel);
