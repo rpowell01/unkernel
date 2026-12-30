@@ -31,18 +31,23 @@ export const webDevices: DeviceRegistry = extendDevices(coreDevices, {
 			return new CowDisk(base, { store, log: ctx.log, onError: (e) => ctx.onDiskError(ctx.index, e) }).open({ onMismatch: "clear" });
 		},
 		async data(spec: DataDiskSpec, ctx: DeviceContext) {
+			console.log("[snapshot] data handler: spec=", JSON.stringify({ kind: spec.kind, template: typeof spec.template === "string" ? spec.template : "<bytes>", mode: spec.mode, backend: spec.backend, size: spec.size }));
 			const template = spec.template === "bundled" ? bundledBoot(ctx.module).datadisk : spec.template;
 			if (!template) throw new Error("no template (the kernel has no unkernel.datadisk section)");
+			console.log("[snapshot] data handler: template size=", (template as any)?.size, "indices=", (template as any)?.indices?.length);
 			const common = { template, name: spec.name, version: spec.version, size: spec.size, log: ctx.log };
 			const opfs = spec.backend === "opfs";
 			if (spec.mode === "snapshot") {
 				if (opfs) throw new Error("the OPFS data disk has no snapshot mode");
+				console.log("[snapshot] data handler: snapshot mode, calling openDataDisk...");
 				return openDataDisk({ ...common, mode: "snapshot", snapshotLimit: spec.snapshotLimit });
 			}
 			try {
+				console.log("[snapshot] data handler: persistent mode, calling openDataDisk with backend idb...");
 				return await openDataDisk({ ...common, backend: opfs ? "opfs" : "idb", onError: (e) => ctx.onDiskError(ctx.index, e) });
 			} catch (e) {
 				const err = e as Error;
+				console.log("[snapshot] data handler: openDataDisk failed:", err.name, err.message);
 				ctx.log(`[host] data disk: not attached persistently: ${err.name}: ${err.message}`);
 				// Memory only, from the template (never a copy of an OPFS disk: that is the other holder's).
 				const disk = await openDataDisk({ ...common, mode: "snapshot", snapshotLimit: opfs ? -1 : 0 });

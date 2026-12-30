@@ -535,13 +535,16 @@ const wantSize = (tpl: KwsparseImage, size: number | undefined) =>
 
 async function openIdbDataDisk({ name = DATA_DISK_NAME, version = DATA_DISK_VERSION, template, mode = "persistent",
 	snapshotLimit = 64 * 1048576, size, log = (m) => console.warn(m), onError }: OpenDataDiskOptions): Promise<CowDisk> {
+	console.log("[snapshot] openIdbDataDisk: name=", name, "version=", version, "mode=", mode, "size=", size, "haveIdb=", typeof indexedDB !== "undefined");
 	const tpl = await decodeTemplate(template);
+	console.log("[snapshot] openIdbDataDisk: template decoded, size=", tpl.size, "indices=", tpl.indices.length);
 	const haveIdb = typeof indexedDB !== "undefined";
 	const want = wantSize(tpl, size);
 	const { store } = dataDiskStore(0, { name, version, log });
 	const idOf = (n: number) => dataDiskStore(n, { name, version }).identity;
 
 	if (mode !== "persistent" || !haveIdb) {
+		console.log("[snapshot] openIdbDataDisk: taking in-memory path (mode=", mode, "haveIdb=", haveIdb, ")");
 		let base = new SparseBase(want ?? tpl.size, tpl.map()), from = "the template";
 		if (haveIdb && snapshotLimit >= 0) {
 			try {
@@ -567,6 +570,7 @@ async function openIdbDataDisk({ name = DATA_DISK_NAME, version = DATA_DISK_VERS
 	}
 
 	await warnOtherVersions(name, version, log);
+	console.log("[snapshot] openIdbDataDisk: persistent path, savedId=", await store.identity());
 	// The saved size (another format's identity: none, and the open below refuses it), grown to `want`.
 	const savedId = await store.identity();
 	if (savedId !== undefined && isFencedIdentity(savedId)) {
@@ -586,6 +590,7 @@ async function openIdbDataDisk({ name = DATA_DISK_NAME, version = DATA_DISK_VERS
 		throw formatError(`the saved data disk is "${st.mismatch}", this page expects "${identity}"; it was left untouched`);
 	}
 	const d = new CowDisk(new ZeroBase(eff), { store, log, onError });
+	console.log("[snapshot] openIdbDataDisk: CowDisk created, persistent=", d.persistent, "store=", !!store, "eff=", eff);
 	if (!st.initialized) {
 		const uid = await store.seed(tpl.indices.map((b, i) => [b, tpl.block(i).slice()]), identity);
 		d.adoptStore({ keys: new Set(tpl.indices), initialized: true, gen: 0, uid }, identity);
