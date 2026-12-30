@@ -137,7 +137,20 @@ async function fetchSnapshot(url: string, options?: RequestInit): Promise<Respon
 export async function snapshotList(): Promise<SnapshotInfo[]> {
 	const res = await fetchSnapshot(`${SNAPSHOT_API}/snapshots`);
 	if (!res.ok) throw new Error(`Snapshot list failed: ${res.status}`);
-	const data = await res.json();
+	// Parse response as JSON, with error handling for HTML error pages
+	let data;
+	try {
+		data = await res.json();
+	} catch (e: any) {
+		// Check if response is an HTML error page
+		const text = await res.text().catch(() => "unknown error");
+		if (text.startsWith("<!doctype") || text.includes("<html")) {
+			throw new Error(
+				`Snapshot list failed: Server returned HTML error page instead of JSON. This usually means S3 configuration is incorrect. Details: ${text.substring(0, 200)}`
+			);
+		}
+		throw e;
+	}
 	return data.snapshots || data;
 }
 
