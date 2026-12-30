@@ -278,6 +278,8 @@ export default defineConfig({
 				// Snapshot metadata and presigned URLs for S3 storage.
 				{ route: "/api/snapshots", handler: "./server/snapshots.ts" },
 				{ route: "/api/snapshots/:id/url", handler: "./server/snapshots.ts" },
+				// Snapshot multipart upload: init, complete, abort.
+				{ route: "/api/snapshots/:id/multipart/**", handler: "./server/snapshots.ts" },
 			],
 			hooks: {
 				compiled(n) { output = { dir: n.options.output.dir, publicDir: n.options.output.publicDir, preset: n.options.preset }; },
