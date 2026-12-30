@@ -192,11 +192,16 @@ export async function snapshotCreate(vm: any, label: string): Promise<SnapshotIn
 	console.log("[snapshot] snapshotCreate: starting PUT upload to S3, size=", bundle.length, "bytes");
 	const t1 = performance.now();
 	try {
+		const blob = new Blob([bundle], { type: "application/octet-stream" });
+		const controller = new AbortController();
+		const timeout = setTimeout(() => controller.abort(), 30000); // 30 second timeout
 		const res = await fetch(putUrl, {
 			method: "PUT",
-			body: bundle as unknown as BodyInit,
+			body: blob,
 			headers: { "content-type": "application/octet-stream" },
+			signal: controller.signal,
 		});
+		clearTimeout(timeout);
 		const ms = performance.now() - t1;
 		console.log("[snapshot] snapshotCreate: PUT upload completed in", Math.round(ms), "ms, status=", res.status);
 		if (!res.ok) {
