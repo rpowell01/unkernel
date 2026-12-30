@@ -55,6 +55,7 @@ import { openItem } from "../winmenu.tsx";
 import { isVisible, useWm } from "../wm.ts";
 import { openAbout } from "./About.tsx";
 import { snapshotCreate, snapshotRestore, snapshotList, type SnapshotInfo } from "../snapshot-integration.ts";
+import { detachDataDisk } from "../data.ts";
 import { DisplayIcon, FullscreenIcon, LayersIcon, LogIcon, PauseIcon, PlayIcon, RebootIcon, ShuffleIcon, Triangle } from "./icons.tsx";
 import { menuKeys } from "./KeyHint.tsx";
 import type { MenuEntry, MenuItem } from "./Menu.tsx";
@@ -287,12 +288,24 @@ function SnapshotSettings({ onClose }: { onClose: () => void }) {
 		if (!restoreId) return;
 		try {
 			setStatus("Restoring…");
-			const snapshotBytes = await snapshotRestore(restoreId);
+			// Detach the current data disk so it can be replaced by the snapshot's disk data.
+			if (vm) {
+				try {
+					await detachDataDisk(KW.dataDisk ?? null);
+				} catch (e) {
+					console.warn("Failed to detach data disk before restore:", e);
+				}
+				KW.dataDisk = null;
+			}
+			const snap = await snapshotRestore(restoreId);
+			// Strip disk entries from the snapshot: the imported data disk has a fresh
+			// write generation that won't match the snapshot's recorded generation.
+			snap.disks = [];
 			const platform = webPlatform(kernelUrl);
 			const kernel = await createKernelOn(platform, {
 				cpus: 1,
 				memoryMiB: 512,
-				restore: snapshotBytes,
+				restore: snap,
 			});
 			setVm(kernel);
 			setStatus("Restored from snapshot");
