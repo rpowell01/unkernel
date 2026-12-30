@@ -40,6 +40,7 @@ function bundleSnapshot(snapBytes: Uint8Array, diskBytes: Uint8Array | null): Ui
 	out.set(new Uint8Array([(diskLen >>> 24) & 0xff, (diskLen >>> 16) & 0xff, (diskLen >>> 8) & 0xff, diskLen & 0xff]), off);
 	off += 4;
 	if (diskBytes) out.set(diskBytes, off);
+	console.log("[snapshot] bundleSnapshot: snapBytes=", snapLen, "bytes, diskBytes=", diskLen ?? 0, "bytes, total=", out.length, "bytes");
 	return out;
 }
 
@@ -54,17 +55,26 @@ function unbundleSnapshot(bundle: Uint8Array): { snapBytes: Uint8Array; diskByte
 	off += 4;
 	let diskBytes: Uint8Array | null = null;
 	if (diskLen > 0) diskBytes = bundle.slice(off, off + diskLen);
+	console.log("[snapshot] unbundleSnapshot: total=", bundle.length, "bytes, snapBytes=", snapLen, "bytes, diskBytes=", diskLen ?? 0, "bytes");
 	return { snapBytes, diskBytes };
 }
 
 /** Export the current data disk to gzipped kwsparse bytes, or null if none. */
 async function exportDataDiskBytes(vm: any): Promise<Uint8Array | null> {
 	const disk = KW.dataDisk ?? vm.disks?.find((d: any) => d.persistent || d.kind === "data");
-	if (!disk || typeof disk.exportParts !== "function") return null;
+	console.log("[snapshot] exportDataDiskBytes: KW.dataDisk=", !!KW.dataDisk, "vm.disks=", vm.disks?.map((d: any) => ({ kind: d.kind, persistent: d.persistent, size: d.size })));
+	if (!disk || typeof disk.exportParts !== "function") {
+		console.log("[snapshot] exportDataDiskBytes: no exportable data disk found");
+		return null;
+	}
 	try {
+		console.log("[snapshot] exportDataDiskBytes: calling disk.exportParts()...");
 		const { parts } = await disk.exportParts();
+		console.log("[snapshot] exportDataDiskBytes: exportParts returned", parts.length, "parts");
 		const blob = await gzipBlob(parts);
-		return new Uint8Array(await blob.arrayBuffer());
+		const result = new Uint8Array(await blob.arrayBuffer());
+		console.log("[snapshot] exportDataDiskBytes: gzipped disk data =", result.length, "bytes");
+		return result;
 	} catch (e) {
 		console.warn("Failed to export data disk for snapshot:", e);
 		return null;
@@ -80,20 +90,30 @@ async function importDataDiskBytes(
 	expectedUid: string | null,
 ): Promise<void> {
 	const backend = (KW.config as any)?.datastore ?? "idb";
+	console.log("[snapshot] importDataDiskBytes: backend=", backend, "expectedGen=", expectedGen, "expectedUid=", expectedUid, "bytes=", bytes.length);
 	if (backend !== "idb") {
 		// OPFS backend: import and accept that gen/uid may not match.
+		console.log("[snapshot] importDataDiskBytes: OPFS backend, calling importDataDisk...");
 		await importDataDisk(bytes, { backend: "opfs" });
+		console.log("[snapshot] importDataDiskBytes: OPFS importDataDisk completed");
 		return;
 	}
 	// Decode to get the size for the store identity.
 	const img = decodeKwsparse(await gunzipIfNeeded(bytes));
+	console.log("[snapshot] importDataDiskBytes: decoded kwsparse, size=", img.size, "indices=", img.indices.length);
 	const { store, identity } = dataDiskStore(img.size, { name: "kwdata", version: "v1" });
+	console.log("[snapshot] importDataDiskBytes: store identity=", identity);
 	try {
 		await importDataDisk(bytes, { backend: "idb" });
+		console.log("[snapshot] importDataDiskBytes: importDataDisk completed");
 		// Reopen the store and fix up gen and uid to match the snapshot.
 		await store.open(identity, { onMismatch: "clear", write: true });
+		const meta = await store.meta();
+		console.log("[snapshot] importDataDiskBytes: store meta before fixup:", meta);
 		if (expectedGen !== null) await store.setMeta(expectedGen);
 		if (expectedUid !== null) await store.setMeta(undefined, expectedUid);
+		const meta2 = await store.meta();
+		console.log("[snapshot] importDataDiskBytes: store meta after fixup:", meta2);
 	} finally {
 		await store.close();
 	}
@@ -143,9 +163,16 @@ export async function snapshotGetUrl(id: string): Promise<string> {
 /** Create a snapshot from a running VM: park the guest, serialize state,
  *  bundle with the data disk, upload to S3, and return snapshot metadata. */
 export async function snapshotCreate(vm: any, label: string): Promise<SnapshotInfo> {
+	console.log("[snapshot] snapshotCreate: starting, label=", label);
 	// Park the VM and capture its full state (CPU, memory, devices)
+	const t0 = performance.now();
 	const snap = await vm.snapshot({ stop: true });
+	console.log("[snapshot] snapshotCreate: vm.snapshot() completed in", Math.round(performance.now() - t0), "ms, snap.disks=", snap.disks?.length ?? 0, "disks");
+	for (const d of snap.disks ?? []) {
+		console.log("[snapshot] snapshotCreate: disk[", d.name, "]: identity=", d.identity, "gen=", d.gen, "overlay=", d.overlay ? d.overlay.size : 0, "blocks");
+	}
 	const snapshotBytes = encodeSnapshot(snap);
+	console.log("[snapshot] snapshotCreate: encodeSnapshot produced", snapshotBytes.length, "bytes");
 
 	// Export the data disk to bundle with the snapshot
 	let diskBytes: Uint8Array | null = null;
@@ -159,6 +186,7 @@ export async function snapshotCreate(vm: any, label: string): Promise<SnapshotIn
 
 	// Get a presigned PUT URL from the server
 	const { id, url: putUrl } = await snapshotCreateUrl(label);
+	console.log("[snapshot] snapshotCreate: got presigned PUT URL, id=", id);
 
 	// Upload the snapshot bundle directly to S3
 	const res = await fetch(putUrl, {
@@ -170,6 +198,7 @@ export async function snapshotCreate(vm: any, label: string): Promise<SnapshotIn
 		const body = await res.text().catch(() => "");
 		throw new Error(`Snapshot upload failed: ${res.status} ${body}`);
 	}
+	console.log("[snapshot] snapshotCreate: upload completed, status=", res.status);
 
 	return { id, label, createdAt: new Date().toISOString(), size: bundle.length };
 }
@@ -178,14 +207,21 @@ export async function snapshotCreate(vm: any, label: string): Promise<SnapshotIn
  *  fix up the data disk store's metadata to match the snapshot, and return
  *  the decoded KernelSnapshot with its disk entries intact. */
 export async function snapshotRestore(id: string): Promise<KernelSnapshot> {
+	console.log("[snapshot] snapshotRestore: starting, id=", id);
 	const getUrl = await snapshotGetUrl(id);
+	console.log("[snapshot] snapshotRestore: got presigned GET URL");
 	const res = await fetch(getUrl, { cache: "no-store" });
 	if (!res.ok) throw new Error(`Snapshot download failed: ${res.status}`);
 	const bundle = new Uint8Array(await res.arrayBuffer());
+	console.log("[snapshot] snapshotRestore: downloaded bundle =", bundle.length, "bytes");
 	const { snapBytes, diskBytes } = unbundleSnapshot(bundle);
 
 	// Decode the snapshot first so we can read its disk metadata.
 	const snap = decodeSnapshot(snapBytes);
+	console.log("[snapshot] snapshotRestore: decodeSnapshot completed, snap.disks=", snap.disks?.length ?? 0, "disks");
+	for (const d of snap.disks ?? []) {
+		console.log("[snapshot] snapshotRestore: disk[", d.name, "]: identity=", d.identity, "gen=", d.gen, "overlay=", d.overlay ? d.overlay.size : 0, "blocks");
+	}
 
 	// Import the data disk if the snapshot contains one.
 	if (diskBytes && snap.disks?.[0]) {
@@ -195,18 +231,25 @@ export async function snapshotRestore(id: string): Promise<KernelSnapshot> {
 		const uidMatch = disk0.identity.match(/uid=([0-9a-f]+)$/);
 		const expectedUid = uidMatch ? uidMatch[1]! : null;
 		const expectedGen = typeof disk0.gen === "number" ? disk0.gen : null;
+		console.log("[snapshot] snapshotRestore: importing data disk, expectedGen=", expectedGen, "expectedUid=", expectedUid);
 		try {
 			await importDataDiskBytes(diskBytes, expectedGen, expectedUid);
+			console.log("[snapshot] snapshotRestore: data disk import completed");
 		} catch (e) {
 			console.warn("Data disk import failed:", e);
 		}
 	} else if (diskBytes) {
+		console.log("[snapshot] snapshotRestore: importing data disk without snapshot metadata");
 		try {
 			await importDataDiskBytes(diskBytes, null, null);
+			console.log("[snapshot] snapshotRestore: data disk import completed");
 		} catch (e) {
 			console.warn("Data disk import failed:", e);
 		}
+	} else {
+		console.log("[snapshot] snapshotRestore: no disk data in snapshot bundle");
 	}
 
+	console.log("[snapshot] snapshotRestore: returning snap with", snap.disks?.length ?? 0, "disks");
 	return snap;
 }

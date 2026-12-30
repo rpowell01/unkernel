@@ -275,10 +275,13 @@ function SnapshotSettings({ onClose }: { onClose: () => void }) {
 		if (!vm) return;
 		try {
 			setStatus("Creating snapshot…");
+			console.log("[snapshot] doSnapshot: calling snapshotCreate...");
 			const info = await snapshotCreate(vm, snapshotName || `snapshot-${Date.now()}`);
+			console.log("[snapshot] doSnapshot: snapshotCreate returned:", info);
 			setSnapshots(prev => [...prev, info]);
 			setStatus("Snapshot created");
 		} catch (e: any) {
+			console.error("[snapshot] doSnapshot: failed:", e);
 			setError(e?.message || "Snapshot failed");
 			setStatus(null);
 		}
@@ -288,19 +291,28 @@ function SnapshotSettings({ onClose }: { onClose: () => void }) {
 		if (!restoreId) return;
 		try {
 			setStatus("Restoring…");
+			console.log("[snapshot] doRestore: starting restore of id=", restoreId);
 			// Detach the current data disk so it can be replaced by the snapshot's disk data.
 			if (vm) {
+				console.log("[snapshot] doRestore: detaching current data disk, KW.dataDisk=", !!KW.dataDisk);
 				try {
 					await detachDataDisk(KW.dataDisk ?? null);
 				} catch (e) {
 					console.warn("Failed to detach data disk before restore:", e);
 				}
 				KW.dataDisk = null;
+				console.log("[snapshot] doRestore: data disk detached, KW.dataDisk set to null");
 			}
+			console.log("[snapshot] doRestore: calling snapshotRestore...");
 			const snap = await snapshotRestore(restoreId);
-			// Keep snap.disks intact: snapshotRestore imported the data disk and
-			// fixed up its gen/uid to match, so snapshotDiskMismatch() will pass.
+			console.log("[snapshot] doRestore: snapshotRestore returned, snap.disks=", snap.disks?.length ?? 0, "disks");
+			for (const d of snap.disks ?? []) {
+				console.log("[snapshot] doRestore: disk[", d.name, "]: identity=", d.identity, "gen=", d.gen);
+			}
+			// snap.disks is kept intact: snapshotRestore imported the data disk
+			// and fixed up its gen/uid to match, so snapshotDiskMismatch() will pass.
 			const hasDataDisk = (snap.disks?.length ?? 0) > 0;
+			console.log("[snapshot] doRestore: hasDataDisk=", hasDataDisk);
 			const platform = webPlatform(kernelUrl);
 			const kernel = await createKernelOn(platform, {
 				cpus: 1,
@@ -309,10 +321,12 @@ function SnapshotSettings({ onClose }: { onClose: () => void }) {
 				...(hasDataDisk ? { disks: [{ kind: "data", template: "bundled", mode: "persistent" }] } : {}),
 				restore: snap,
 			});
+			console.log("[snapshot] doRestore: createKernelOn completed, kernel=", !!kernel);
 			setVm(kernel);
 			setStatus("Restored from snapshot");
 			await listSnapshots();
 		} catch (e: any) {
+			console.error("[snapshot] doRestore: failed:", e);
 			setError(e?.message || "Restore failed");
 			setStatus(null);
 		}
