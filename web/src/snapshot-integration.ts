@@ -149,15 +149,42 @@ export async function snapshotCreateUrl(label: string): Promise<{ id: string; ur
 		body: JSON.stringify({ label }),
 	});
 	if (!res.ok) throw new Error(`Snapshot create failed: ${res.status}`);
-	return await res.json();
+	// Parse response as JSON, with error handling for HTML error pages
+	let data: { id: string; url: string };
+	try {
+		data = await res.json();
+	} catch (e: any) {
+		// Check if response is an HTML error page
+		const text = await res.text().catch(() => "unknown error");
+		if (text.startsWith("<!doctype") || text.includes("<html")) {
+			throw new Error(
+				`Snapshot create failed: Server returned HTML error page instead of JSON. This usually means S3 configuration is incorrect. Details: ${text.substring(0, 200)}`
+			);
+		}
+		throw e;
+	}
+	return data;
 }
 
 /** Get a presigned GET URL for downloading a snapshot. */
 export async function snapshotGetUrl(id: string): Promise<string> {
 	const res = await fetchSnapshot(`${SNAPSHOT_API}/snapshots/${id}/url`);
 	if (!res.ok) throw new Error(`Snapshot URL failed: ${res.status}`);
-	const { url } = await res.json();
-	return url;
+	// Parse response as JSON, with error handling for HTML error pages
+	let data: { url: string };
+	try {
+		data = await res.json();
+	} catch (e: any) {
+		// Check if response is an HTML error page
+		const text = await res.text().catch(() => "unknown error");
+		if (text.startsWith("<!doctype") || text.includes("<html")) {
+			throw new Error(
+				`Snapshot URL failed: Server returned HTML error page instead of JSON. This usually means S3 configuration is incorrect. Details: ${text.substring(0, 200)}`
+			);
+		}
+		throw e;
+	}
+	return data.url;
 }
 
 /** Create a snapshot from a running VM: park the guest, serialize state,
@@ -206,8 +233,21 @@ export async function snapshotCreate(
 		const body = await initRes.text().catch(() => "");
 		throw new Error(`Snapshot multipart init failed: ${initRes.status} ${body}`);
 	}
-	const { uploadId, partUrls } = await initRes.json();
-	console.log("[snapshot] snapshotCreate: multipart init, uploadId=", uploadId, "parts=", partUrls.length);
+	// Parse response as JSON, with error handling for HTML error pages
+	let initData: { uploadId: string; partUrls: string[] };
+	try {
+		initData = await initRes.json();
+	} catch (e: any) {
+		// Check if response is an HTML error page
+		const text = await initRes.text().catch(() => "unknown error");
+		if (text.startsWith("<!doctype") || text.includes("<html")) {
+			throw new Error(
+				`Snapshot multipart init failed: Server returned HTML error page instead of JSON. This usually means S3 configuration is incorrect. Details: ${text.substring(0, 200)}`
+			);
+		}
+		throw e;
+	}
+	console.log("[snapshot] snapshotCreate: multipart init, uploadId=", initData.uploadId, "parts=", initData.partUrls.length);
 
 	// Upload each chunk sequentially with progress tracking
 	const CHUNK_SIZE = 5 * 1024 * 1024; // 5MB per part
