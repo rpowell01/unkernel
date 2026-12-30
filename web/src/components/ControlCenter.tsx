@@ -250,7 +250,12 @@ function SnapshotSettings({ onClose }: { onClose: () => void }) {
 			const kernel = await createKernelOn(platform, {
 				cpus: 1,
 				memoryMiB: 512,
+				cmdline: "console=hvc0 rdinit=/init",
+				disks: [{ kind: "data", template: "bundled", mode: "persistent" }],
 			});
+			// Expose the VM and its data disk on KW so snapshot create/restore can find them.
+			KW.vm = kernel;
+			KW.dataDisk = (kernel as any).disks?.find((d: any) => d.persistent || d.kind === "data") ?? null;
 			setVm(kernel);
 			setStatus("Connected");
 			await listSnapshots();
