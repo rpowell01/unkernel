@@ -253,9 +253,9 @@ function SnapshotSettings({ onClose }: { onClose: () => void }) {
 				cmdline: "console=hvc0 rdinit=/init",
 				disks: [{ kind: "data", template: "bundled", mode: "persistent" }],
 			});
-			// Expose the VM and its data disk on KW so snapshot create/restore can find them.
+			// Expose the VM on KW so snapshot create/restore can find it.
+			// KW.dataDisk is set by boot.ts's attachDataDisk(); don't override it here.
 			KW.vm = kernel;
-			KW.dataDisk = (kernel as any).disks?.find((d: any) => d.persistent || d.kind === "data") ?? null;
 			setVm(kernel);
 			setStatus("Connected");
 			await listSnapshots();
