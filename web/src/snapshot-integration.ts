@@ -194,7 +194,7 @@ export async function snapshotCreate(vm: any, label: string): Promise<SnapshotIn
 	try {
 		const blob = new Blob([bundle], { type: "application/octet-stream" });
 		const controller = new AbortController();
-		const timeout = setTimeout(() => controller.abort(), 30000); // 30 second timeout
+		const timeout = setTimeout(() => controller.abort(), 120000); // 2 minute timeout
 		const res = await fetch(putUrl, {
 			method: "PUT",
 			body: blob,
