@@ -310,6 +310,19 @@ function SnapshotSettings({ onClose }: { onClose: () => void }) {
 				<p className="text-xs text-faint mt-0.5">
 					Capture and restore the running guest state using unkernel snapshots.
 				</p>
+				<div className="flex items-center gap-1.5 mt-1">
+					{vm ? (
+						<>
+							<span className="size-2 flex-none rounded-full bg-green-500" aria-hidden="true" />
+							<span className="text-[11px] text-ok">Machine initialized</span>
+						</>
+					) : (
+						<>
+							<span className="size-2 flex-none rounded-full bg-muted" aria-hidden="true" />
+							<span className="text-[11px] text-muted">Machine not initialized</span>
+						</>
+					)}
+				</div>
 			</div>
 			<SnapshotRow label="Snapshot API">
 				<input id="snapshot-api-url" type="text" value={api} onChange={(e) => setApi(e.target.value)}
