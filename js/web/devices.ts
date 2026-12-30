@@ -48,14 +48,12 @@ export const webDevices: DeviceRegistry = extendDevices(coreDevices, {
 			} catch (e) {
 				const err = e as Error;
 				console.log("[snapshot] data handler: openDataDisk failed:", err.name, err.message);
-				// If the IndexedDB disk was moved to OPFS (fenced), try OPFS backend instead of falling back to in-memory.
+				// If the IndexedDB disk was moved to OPFS (fenced), the inline page cannot access OPFS disks.
+				// Return undefined so no data disk is attached and snapshot() won't fail on an in-memory disk.
 				if (err.name === "DataDiskFormatError" && err.message.includes("moved=opfs")) {
-					console.log("[snapshot] data handler: IndexedDB fenced as moved=opfs, trying OPFS backend...");
-					try {
-						return await openDataDisk({ ...common, backend: "opfs", onError: (e) => ctx.onDiskError(ctx.index, e) });
-					} catch (e2) {
-						console.log("[snapshot] data handler: OPFS backend also failed:", (e2 as Error).name, (e2 as Error).message);
-					}
+					console.log("[snapshot] data handler: IndexedDB fenced as moved=opfs, inline page cannot access OPFS; no data disk attached");
+					ctx.log("[host] data disk: lives in OPFS (worker mode), not accessible from inline page; no data disk");
+					return undefined as any;
 				}
 				ctx.log(`[host] data disk: not attached persistently: ${err.name}: ${err.message}`);
 				// Memory only, from the template (never a copy of an OPFS disk: that is the other holder's).
