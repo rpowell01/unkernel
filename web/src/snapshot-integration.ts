@@ -137,19 +137,19 @@ async function fetchSnapshot(url: string, options?: RequestInit): Promise<Respon
 export async function snapshotList(): Promise<SnapshotInfo[]> {
 	const res = await fetchSnapshot(`${SNAPSHOT_API}/snapshots`);
 	if (!res.ok) throw new Error(`Snapshot list failed: ${res.status}`);
-	// Parse response as JSON, with error handling for HTML error pages
+	// Check response text BEFORE parsing JSON - catch HTML error pages early
+	const text = await res.text().catch(() => "");
+	if (text.startsWith("<!doctype") || text.includes("<html")) {
+		throw new Error(
+			`Snapshot list failed: Server returned HTML error page instead of JSON. This usually means S3 configuration is incorrect. Details: ${text.substring(0, 200)}`
+		);
+	}
+	// Now safe to parse JSON
 	let data;
 	try {
 		data = await res.json();
-	} catch (e: any) {
-		// Check if response is an HTML error page
-		const text = await res.text().catch(() => "unknown error");
-		if (text.startsWith("<!doctype") || text.includes("<html")) {
-			throw new Error(
-				`Snapshot list failed: Server returned HTML error page instead of JSON. This usually means S3 configuration is incorrect. Details: ${text.substring(0, 200)}`
-			);
-		}
-		throw e;
+	} catch (e) {
+		throw new Error(`Snapshot list failed: Invalid JSON response from server. Details: ${text.substring(0, 200)}`);
 	}
 	return data.snapshots || data;
 }
@@ -162,19 +162,19 @@ export async function snapshotCreateUrl(label: string): Promise<{ id: string; ur
 		body: JSON.stringify({ label }),
 	});
 	if (!res.ok) throw new Error(`Snapshot create failed: ${res.status}`);
-	// Parse response as JSON, with error handling for HTML error pages
+	// Check response text BEFORE parsing JSON - catch HTML error pages early
+	const text = await res.text().catch(() => "");
+	if (text.startsWith("<!doctype") || text.includes("<html")) {
+		throw new Error(
+			`Snapshot create failed: Server returned HTML error page instead of JSON. This usually means S3 configuration is incorrect. Details: ${text.substring(0, 200)}`
+		);
+	}
+	// Now safe to parse JSON
 	let data: { id: string; url: string };
 	try {
 		data = await res.json();
-	} catch (e: any) {
-		// Check if response is an HTML error page
-		const text = await res.text().catch(() => "unknown error");
-		if (text.startsWith("<!doctype") || text.includes("<html")) {
-			throw new Error(
-				`Snapshot create failed: Server returned HTML error page instead of JSON. This usually means S3 configuration is incorrect. Details: ${text.substring(0, 200)}`
-			);
-		}
-		throw e;
+	} catch (e) {
+		throw new Error(`Snapshot create failed: Invalid JSON response from server. Details: ${text.substring(0, 200)}`);
 	}
 	return data;
 }
@@ -183,19 +183,19 @@ export async function snapshotCreateUrl(label: string): Promise<{ id: string; ur
 export async function snapshotGetUrl(id: string): Promise<string> {
 	const res = await fetchSnapshot(`${SNAPSHOT_API}/snapshots/${id}/url`);
 	if (!res.ok) throw new Error(`Snapshot URL failed: ${res.status}`);
-	// Parse response as JSON, with error handling for HTML error pages
+	// Check response text BEFORE parsing JSON - catch HTML error pages early
+	const text = await res.text().catch(() => "");
+	if (text.startsWith("<!doctype") || text.includes("<html")) {
+		throw new Error(
+			`Snapshot URL failed: Server returned HTML error page instead of JSON. This usually means S3 configuration is incorrect. Details: ${text.substring(0, 200)}`
+		);
+	}
+	// Now safe to parse JSON
 	let data: { url: string };
 	try {
 		data = await res.json();
-	} catch (e: any) {
-		// Check if response is an HTML error page
-		const text = await res.text().catch(() => "unknown error");
-		if (text.startsWith("<!doctype") || text.includes("<html")) {
-			throw new Error(
-				`Snapshot URL failed: Server returned HTML error page instead of JSON. This usually means S3 configuration is incorrect. Details: ${text.substring(0, 200)}`
-			);
-		}
-		throw e;
+	} catch (e) {
+		throw new Error(`Snapshot URL failed: Invalid JSON response from server. Details: ${text.substring(0, 200)}`);
 	}
 	return data.url;
 }
@@ -242,23 +242,19 @@ export async function snapshotCreate(
 		headers: { "content-type": "application/json" },
 		body: JSON.stringify({ totalParts: Math.ceil(bundle.length / (5 * 1024 * 1024)) }),
 	});
-	if (!initRes.ok) {
-		const body = await initRes.text().catch(() => "");
-		throw new Error(`Snapshot multipart init failed: ${initRes.status} ${body}`);
+	// Check response text BEFORE parsing JSON - catch HTML error pages early
+	const initText = await initRes.text().catch(() => "");
+	if (!initRes.ok || (initText.startsWith("<!doctype") || initText.includes("<html"))) {
+		throw new Error(
+			`Snapshot multipart init failed: Server returned HTML error page instead of JSON. This usually means S3 configuration is incorrect. Details: ${initText.substring(0, 200)}`
+		);
 	}
-	// Parse response as JSON, with error handling for HTML error pages
+	// Now safe to parse JSON
 	let initData: { uploadId: string; partUrls: string[] };
 	try {
 		initData = await initRes.json();
-	} catch (e: any) {
-		// Check if response is an HTML error page
-		const text = await initRes.text().catch(() => "unknown error");
-		if (text.startsWith("<!doctype") || text.includes("<html")) {
-			throw new Error(
-				`Snapshot multipart init failed: Server returned HTML error page instead of JSON. This usually means S3 configuration is incorrect. Details: ${text.substring(0, 200)}`
-			);
-		}
-		throw e;
+	} catch (e) {
+		throw new Error(`Snapshot multipart init failed: Invalid JSON response from server. Details: ${initText.substring(0, 200)}`);
 	}
 	console.log("[snapshot] snapshotCreate: multipart init, uploadId=", initData.uploadId, "parts=", initData.partUrls.length);
 
