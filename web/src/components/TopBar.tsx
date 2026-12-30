@@ -187,7 +187,7 @@ const CC = "cc";
 /** The popovers (ControlCenter.tsx BarPopover: the Control Center and the applets' panels) carry data-tb-pop. */
 const POPS = "[data-tb-pop]";
 
-/** Jaunt checkpoint/restore button in the top bar. */
+/** Snapshot button in the top bar. */
 export function SnapshotButton({ placement = "top" }: { placement?: "top" | "bottom" } = {}) {
 	const [open, setOpen] = useState<boolean>(false);
 	const [vm, setVm] = useState<any>(null);

@@ -6,9 +6,9 @@ WORKDIR /app
 RUN npm install -g pnpm@12.14.0 && \
     apk add --no-cache curl
 
-# Accept jaunt build-time env vars (Coolify passes these as build args)
-ARG VITE_JAUNT_API
-ARG VITE_JAUNT_TOKEN
+# Accept snapshot build-time env vars (Coolify passes these as build args)
+ARG VITE_SNAPSHOT_API
+ARG VITE_SNAPSHOT_TOKEN
 
 # Copy workspace files and source code (web subpackage)
 COPY . ./
@@ -37,9 +37,9 @@ ENV KW_SKIP_ABI_CHECK=1
 ENV KW_LOCAL=1
 ENV KW_KERNEL=vendor/build/bundle/unkernel.wasm
 ENV KW_DISTROS=vendor/build/distro
-# Pass jaunt env vars to Vite build (define plugin reads process.env)
-ENV VITE_JAUNT_API=${VITE_JAUNT_API}
-ENV VITE_JAUNT_TOKEN=${VITE_JAUNT_TOKEN}
+# Pass snapshot env vars to Vite build (define plugin reads process.env)
+ENV VITE_SNAPSHOT_API=${VITE_SNAPSHOT_API}
+ENV VITE_SNAPSHOT_TOKEN=${VITE_SNAPSHOT_TOKEN}
 RUN pnpm --filter unkernel-web build
 
 # Production stage
@@ -56,24 +56,6 @@ COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/web/vendor/build/bundle ./vendor/build/bundle
 COPY --from=builder /app/web/vendor/build/distro ./vendor/build/distro
 
-# Copy jaunt server dist files
-COPY --from=builder /app/server/dist ./server/dist
-
-# Set up environment defaults for jaunt server
-# These will be overridden by Coolify or docker run -e flags
-ENV JAUNT_SQLITE_PATH=/app/.jaunt/jaunt.sqlite \
-    JAUNT_OWNER_TOKENS='{"default": "change-this-to-a-secure-random-token"}' \
-    JAUNT_BUCKET="/app/.jaunt/bucket" \
-    JAUNT_S3_REGION=auto \
-    JAUNT_S3_ENDPOINT="" \
-    JAUNT_S3_ACCESS_KEY="" \
-    JAUNT_S3_SECRET_KEY="" \
-    JAUNT_CORS_ORIGINS="http://localhost:3000" \
-    JAUNT_WEB_DIR="off" \
-    JAUNT_HOST_TOKENS='[]' \
-    JAUNT_PORT=8787 \
-    JAUNT_BIND=0.0.0.0 \
-    JAUNT_API="http://localhost:8787"
 
 # Force local kernel serving (avoids CORS origin restrictions on release mirror)
 ENV KW_LOCAL=1
@@ -82,13 +64,6 @@ ENV KW_DISTROS=vendor/build/distro
 
 # Expose ports
 EXPOSE 3000
-EXPOSE 8787
 
-# Start script that runs both services
-# - Jaunt server on port 8787 (background, using system-installed @jauntsh/server)
-# - Unkernel web front-end on port 3000 (foreground)
-#   The web front-end is the main process; jaunt runs as a background service
-COPY server/entrypoint.sh /app/entrypoint.sh
-RUN chmod +x /app/entrypoint.sh
-
-CMD ["/app/entrypoint.sh"]
+# Start the unkernel web front-end
+CMD ["node", ".output/server/index.mjs"]

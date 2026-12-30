@@ -28,7 +28,7 @@ export interface SnapshotInfo {
 async function fetchSnapshot(url: string, options?: RequestInit): Promise<Response> {
 	const res = await fetch(url, { ...options, cache: "no-store" });
 	if (res.ok) return res;
-	// If the configured API URL fails (e.g. old jaunt.sslip.mywire.org host),
+	// If the configured API URL fails,
 	// fall back to relative URL on the current origin.
 	if (url.startsWith("http")) {
 		const relUrl = url.replace(/^https?:\/\/[^/]+/, "");
