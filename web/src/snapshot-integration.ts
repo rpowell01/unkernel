@@ -254,7 +254,10 @@ export async function snapshotCreate(
 			xhr.ontimeout = () => reject(new Error(`Part ${partNumber} upload timeout`));
 			xhr.timeout = 300000; // 5 minutes per part
 
-			xhr.send(chunk);
+			// Convert Uint8Array to Blob for reliable S3 PUT upload
+			const blob = new Blob([chunk]);
+
+			xhr.send(blob);
 		});
 	}
 
