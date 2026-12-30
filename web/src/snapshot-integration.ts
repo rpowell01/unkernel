@@ -14,8 +14,8 @@
 // - Browser with WebAssembly JSPI support
 
 import { decodeSnapshot, encodeSnapshot, type KernelSnapshot } from "../../js/core/snapshot.ts";
-import { gzipBlob } from "../../js/core/kwsparse.ts";
-import { importDataDisk } from "../../js/web/disk.ts";
+import { decodeKwsparse, gzipBlob, gunzipIfNeeded } from "../../js/core/kwsparse.ts";
+import { dataDiskStore, importDataDisk } from "../../js/web/disk.ts";
 import { KW } from "./kw.ts";
 
 const SNAPSHOT_API = typeof __VITE_SNAPSHOT_API__ !== "undefined" && __VITE_SNAPSHOT_API__ !== "" ? __VITE_SNAPSHOT_API__ : "/api";
@@ -71,10 +71,32 @@ async function exportDataDiskBytes(vm: any): Promise<Uint8Array | null> {
 	}
 }
 
-/** Import gzipped kwsparse bytes into the data disk store. */
-async function importDataDiskBytes(bytes: Uint8Array): Promise<void> {
+/** Import gzipped kwsparse bytes into the data disk store, then fix up
+ *  the store's write generation and uid to match the snapshot's disk entry
+ *  so that snapshotDiskMismatch() passes on restore. */
+async function importDataDiskBytes(
+	bytes: Uint8Array,
+	expectedGen: number | null,
+	expectedUid: string | null,
+): Promise<void> {
 	const backend = (KW.config as any)?.datastore ?? "idb";
-	await importDataDisk(bytes, { backend: backend as "idb" | "opfs" });
+	if (backend !== "idb") {
+		// OPFS backend: import and accept that gen/uid may not match.
+		await importDataDisk(bytes, { backend: "opfs" });
+		return;
+	}
+	// Decode to get the size for the store identity.
+	const img = decodeKwsparse(await gunzipIfNeeded(bytes));
+	const { store, identity } = dataDiskStore(img.size, { name: "kwdata", version: "v1" });
+	try {
+		await importDataDisk(bytes, { backend: "idb" });
+		// Reopen the store and fix up gen and uid to match the snapshot.
+		await store.open(identity, { onMismatch: "clear", write: true });
+		if (expectedGen !== null) await store.setMeta(expectedGen);
+		if (expectedUid !== null) await store.setMeta(undefined, expectedUid);
+	} finally {
+		await store.close();
+	}
 }
 
 /** Fetch with fallback: try configured API first, fall back to relative /api. */
@@ -153,7 +175,8 @@ export async function snapshotCreate(vm: any, label: string): Promise<SnapshotIn
 }
 
 /** Download a snapshot bundle from S3, import the data disk if present,
- *  and return the decoded KernelSnapshot. */
+ *  fix up the data disk store's metadata to match the snapshot, and return
+ *  the decoded KernelSnapshot with its disk entries intact. */
 export async function snapshotRestore(id: string): Promise<KernelSnapshot> {
 	const getUrl = await snapshotGetUrl(id);
 	const res = await fetch(getUrl, { cache: "no-store" });
@@ -161,14 +184,29 @@ export async function snapshotRestore(id: string): Promise<KernelSnapshot> {
 	const bundle = new Uint8Array(await res.arrayBuffer());
 	const { snapBytes, diskBytes } = unbundleSnapshot(bundle);
 
-	// Import the data disk if the snapshot contains one
-	if (diskBytes) {
+	// Decode the snapshot first so we can read its disk metadata.
+	const snap = decodeSnapshot(snapBytes);
+
+	// Import the data disk if the snapshot contains one.
+	if (diskBytes && snap.disks?.[0]) {
+		const disk0 = snap.disks[0]!;
+		// Parse the uid from the snapshot's disk identity string:
+		// "store kwdisk:kwdata-v1 kwdata-v1 size=<N> bs=4096 uid=<uid>"
+		const uidMatch = disk0.identity.match(/uid=([0-9a-f]+)$/);
+		const expectedUid = uidMatch ? uidMatch[1]! : null;
+		const expectedGen = typeof disk0.gen === "number" ? disk0.gen : null;
 		try {
-			await importDataDiskBytes(diskBytes);
+			await importDataDiskBytes(diskBytes, expectedGen, expectedUid);
+		} catch (e) {
+			console.warn("Data disk import failed:", e);
+		}
+	} else if (diskBytes) {
+		try {
+			await importDataDiskBytes(diskBytes, null, null);
 		} catch (e) {
 			console.warn("Data disk import failed:", e);
 		}
 	}
 
-	return decodeSnapshot(snapBytes);
+	return snap;
 }

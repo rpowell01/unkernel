@@ -203,6 +203,15 @@ export class IdbStore implements OverlayStore {
 		});
 	}
 
+	/** Set meta values (gen, uid) in the store without touching blocks. */
+	async setMeta(gen?: number, uid?: string): Promise<void> {
+		await this.#run(["meta"], "readwrite", (tx) => {
+			const m = tx.objectStore("meta");
+			if (gen !== undefined) m.put(gen, "gen");
+			if (uid !== undefined) m.put(uid, "uid");
+		});
+	}
+
 	/** One transaction: replace everything with these blocks and mark the store initialized (a new uid, generation 0). Returns the uid. */
 	async seed(entries: Iterable<[number, Uint8Array]>, identity: string): Promise<string> {
 		const uid = newUid();

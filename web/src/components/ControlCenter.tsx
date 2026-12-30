@@ -298,15 +298,15 @@ function SnapshotSettings({ onClose }: { onClose: () => void }) {
 				KW.dataDisk = null;
 			}
 			const snap = await snapshotRestore(restoreId);
-			// Strip disk entries from the snapshot: the imported data disk has a fresh
-			// write generation that won't match the snapshot's recorded generation.
-			snap.disks = [];
+			// Keep snap.disks intact: snapshotRestore imported the data disk and
+			// fixed up its gen/uid to match, so snapshotDiskMismatch() will pass.
+			const hasDataDisk = (snap.disks?.length ?? 0) > 0;
 			const platform = webPlatform(kernelUrl);
 			const kernel = await createKernelOn(platform, {
 				cpus: 1,
 				memoryMiB: 512,
 				cmdline: "console=hvc0 rdinit=/init",
-				disks: [{ kind: "data", template: "bundled", mode: "persistent" }],
+				...(hasDataDisk ? { disks: [{ kind: "data", template: "bundled", mode: "persistent" }] } : {}),
 				restore: snap,
 			});
 			setVm(kernel);
