@@ -161,8 +161,16 @@ export async function snapshotGetUrl(id: string): Promise<string> {
 }
 
 /** Create a snapshot from a running VM: park the guest, serialize state,
- *  bundle with the data disk, upload to S3, and return snapshot metadata. */
-export async function snapshotCreate(vm: any, label: string): Promise<SnapshotInfo> {
+ *  bundle with the data disk, upload to S3 via multipart chunked upload,
+ *  and return snapshot metadata.
+ *
+ *  @param onProgress - optional callback (loaded, total) called during upload
+ */
+export async function snapshotCreate(
+	vm: any,
+	label: string,
+	onProgress?: (loaded: number, total: number) => void,
+): Promise<SnapshotInfo> {
 	console.log("[snapshot] snapshotCreate: starting, label=", label);
 	// Park the VM and capture its full state (CPU, memory, devices)
 	const t0 = performance.now();
@@ -184,36 +192,93 @@ export async function snapshotCreate(vm: any, label: string): Promise<SnapshotIn
 
 	const bundle = bundleSnapshot(snapshotBytes, diskBytes);
 
-	// Get a presigned PUT URL from the server
-	const { id, url: putUrl } = await snapshotCreateUrl(label);
+	// Get a presigned PUT URL from the server (creates the snapshot entry)
+	const { id } = await snapshotCreateUrl(label);
 	console.log("[snapshot] snapshotCreate: got presigned PUT URL, id=", id);
 
-	// Upload the snapshot bundle directly to S3
-	console.log("[snapshot] snapshotCreate: starting PUT upload to S3, size=", bundle.length, "bytes");
-	const t1 = performance.now();
-	try {
-		const blob = new Blob([bundle], { type: "application/octet-stream" });
-		const controller = new AbortController();
-		const timeout = setTimeout(() => controller.abort(), 300000); // 5 minute timeout
-		const res = await fetch(putUrl, {
-			method: "PUT",
-			body: blob,
-			headers: { "content-type": "application/octet-stream" },
-			signal: controller.signal,
-		});
-		clearTimeout(timeout);
-		const ms = performance.now() - t1;
-		console.log("[snapshot] snapshotCreate: PUT upload completed in", Math.round(ms), "ms, status=", res.status);
-		if (!res.ok) {
-			const body = await res.text().catch(() => "");
-			throw new Error(`Snapshot upload failed: ${res.status} ${body}`);
-		}
-		console.log("[snapshot] snapshotCreate: upload completed, status=", res.status);
-	} catch (e: any) {
-		const ms = performance.now() - t1;
-		console.error("[snapshot] snapshotCreate: PUT upload failed after", Math.round(ms), "ms:", e);
-		throw e;
+	// Initiate multipart upload for chunked transfer
+	const initRes = await fetch(`${SNAPSHOT_API}/snapshots/${id}/multipart/init`, {
+		method: "POST",
+		headers: { "content-type": "application/json" },
+		body: JSON.stringify({ totalParts: Math.ceil(bundle.length / (5 * 1024 * 1024)) }),
+	});
+	if (!initRes.ok) {
+		const body = await initRes.text().catch(() => "");
+		throw new Error(`Snapshot multipart init failed: ${initRes.status} ${body}`);
 	}
+	const { uploadId, partUrls } = await initRes.json();
+	console.log("[snapshot] snapshotCreate: multipart init, uploadId=", uploadId, "parts=", partUrls.length);
+
+	// Upload each chunk sequentially with progress tracking
+	const CHUNK_SIZE = 5 * 1024 * 1024; // 5MB per part
+	const totalParts = Math.ceil(bundle.length / CHUNK_SIZE);
+	const completedParts: { partNumber: number; etag: string }[] = [];
+
+	for (let i = 0; i < totalParts; i++) {
+		const start = i * CHUNK_SIZE;
+		const end = Math.min(start + CHUNK_SIZE, bundle.length);
+		const chunk = bundle.slice(start, end);
+		const partNumber = i + 1;
+		const partUrl = partUrls[i];
+
+		console.log("[snapshot] snapshotCreate: uploading part", partNumber, "/", totalParts, "size=", chunk.length, "bytes");
+
+		await new Promise<void>((resolve, reject) => {
+			const xhr = new XMLHttpRequest();
+			xhr.open("PUT", partUrl);
+			xhr.setRequestHeader("content-type", "application/octet-stream");
+
+			xhr.upload.onprogress = (e) => {
+				if (e.lengthComputable) {
+					const loadedSoFar = i * CHUNK_SIZE + e.loaded;
+					onProgress?.(loadedSoFar, bundle.length);
+				}
+			};
+
+			xhr.onload = () => {
+				if (xhr.status >= 200 && xhr.status < 300) {
+					const etag = xhr.getResponseHeader("ETag")?.replace(/"/g, "");
+					if (!etag) {
+						reject(new Error(`Part ${partNumber} missing ETag`));
+						return;
+					}
+					completedParts.push({ partNumber, etag });
+					console.log("[snapshot] snapshotCreate: part", partNumber, "uploaded, etag=", etag);
+					resolve();
+				} else {
+					reject(new Error(`Part ${partNumber} upload failed: ${xhr.status}`));
+				}
+			};
+
+			xhr.onerror = () => reject(new Error(`Part ${partNumber} upload network error`));
+			xhr.ontimeout = () => reject(new Error(`Part ${partNumber} upload timeout`));
+			xhr.timeout = 300000; // 5 minutes per part
+
+			xhr.send(chunk);
+		});
+	}
+
+	// Complete multipart upload
+	const completeRes = await fetch(`${SNAPSHOT_API}/snapshots/${id}/multipart/complete`, {
+		method: "POST",
+		headers: { "content-type": "application/json" },
+		body: JSON.stringify({ uploadId, parts: completedParts }),
+	});
+	if (!completeRes.ok) {
+		const body = await completeRes.text().catch(() => "");
+		// Try to abort the multipart upload on failure
+		try {
+			await fetch(`${SNAPSHOT_API}/snapshots/${id}/multipart/abort`, {
+				method: "POST",
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify({ uploadId }),
+			});
+		} catch {} // ignore abort errors
+		throw new Error(`Snapshot multipart complete failed: ${completeRes.status} ${body}`);
+	}
+
+	console.log("[snapshot] snapshotCreate: multipart upload complete, status=", completeRes.status);
+	onProgress?.(bundle.length, bundle.length);
 
 	return { id, label, createdAt: new Date().toISOString(), size: bundle.length };
 }

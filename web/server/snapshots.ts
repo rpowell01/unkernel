@@ -3,7 +3,15 @@
 // with in-memory metadata (id, label, createdAt). In production, this should
 // be backed by SQLite or PostgreSQL.
 import { defineHandler } from "nitro";
-import { S3Client, PutObjectCommand, GetObjectCommand } from "@aws-sdk/client-s3";
+import {
+	S3Client,
+	PutObjectCommand,
+	GetObjectCommand,
+	CreateMultipartUploadCommand,
+	UploadPartCommand,
+	CompleteMultipartUploadCommand,
+	AbortMultipartUploadCommand,
+} from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 const s3 = new S3Client({
@@ -22,6 +30,32 @@ const BUCKET = process.env.SNAPSHOT_S3_BUCKET ?? "snapshots";
 
 // In-memory snapshot metadata (lost on server restart).
 const snapshots = new Map<string, { id: string; label: string; createdAt: string }>();
+
+// In-memory multipart upload state (lost on server restart).
+const multipartUploads = new Map<
+	string,
+	{ uploadId: string; totalParts: number; completedParts: number }
+>();
+
+async function readBody(event: any): Promise<Record<string, unknown>> {
+	return new Promise((resolve, reject) => {
+		const chunks: Buffer[] = [];
+		const req = event.node?.req || event.req;
+		if (!req) {
+			reject(new Error("No request object available"));
+			return;
+		}
+		req.on("data", (chunk: Buffer) => chunks.push(chunk));
+		req.on("end", () => {
+			try {
+				resolve(JSON.parse(Buffer.concat(chunks).toString()));
+			} catch (e) {
+				reject(e);
+			}
+		});
+		req.on("error", reject);
+	});
+}
 
 export default defineHandler(async (event) => {
 	const method = event.method;
@@ -47,6 +81,97 @@ export default defineHandler(async (event) => {
 		snapshots.set(id, { id, label, createdAt: new Date().toISOString() });
 
 		return { id, url: putUrl };
+	}
+
+	// POST /api/snapshots/:id/multipart/init — initiate multipart upload, return presigned part URLs
+	if (method === "POST" && path.match(/^\/api\/snapshots\/[^/]+\/multipart\/init$/)) {
+		const parts = path.split("/").filter(Boolean);
+		const id = parts[2];
+		const snapshot = snapshots.get(id);
+		if (!snapshot) throw new Error("Snapshot not found");
+
+		const body = await readBody(event);
+		const totalParts = Number(body.totalParts);
+		if (!totalParts || totalParts < 1) throw new Error("Invalid totalParts");
+
+		// Initiate multipart upload
+		const createResult = await s3.send(new CreateMultipartUploadCommand({
+			Bucket: BUCKET,
+			Key: `snapshots/${id}`,
+		}));
+		const UploadId = createResult.UploadId;
+		if (!UploadId) throw new Error("Failed to initiate multipart upload");
+
+		// Generate presigned PUT URLs for each part
+		const partUrls: string[] = [];
+		for (let i = 1; i <= totalParts; i++) {
+			const uploadPartCommand = new UploadPartCommand({
+				Bucket: BUCKET,
+				Key: `snapshots/${id}`,
+				UploadId: UploadId as string,
+				PartNumber: i,
+			});
+			const partUrl = await getSignedUrl(s3, uploadPartCommand, { expiresIn: 3600 });
+			partUrls.push(partUrl);
+		}
+
+		multipartUploads.set(id, { uploadId: UploadId, totalParts, completedParts: 0 });
+
+		return { uploadId: UploadId, partUrls };
+	}
+
+	// POST /api/snapshots/:id/multipart/complete — complete multipart upload
+	if (method === "POST" && path.match(/^\/api\/snapshots\/[^/]+\/multipart\/complete$/)) {
+		const parts = path.split("/").filter(Boolean);
+		const id = parts[2];
+		const snapshot = snapshots.get(id);
+		if (!snapshot) throw new Error("Snapshot not found");
+
+		const body = await readBody(event);
+		const { uploadId, parts: completedParts } = body as { uploadId: string; parts: any[] };
+		if (!uploadId || !completedParts) throw new Error("Missing uploadId or parts");
+
+		const completeCommand = new CompleteMultipartUploadCommand({
+			Bucket: BUCKET,
+			Key: `snapshots/${id}`,
+			UploadId: uploadId as string,
+			MultipartUpload: {
+				Parts: completedParts.map((p: any) => ({
+					PartNumber: p.partNumber,
+					ETag: p.etag,
+				})),
+			},
+		});
+		await s3.send(completeCommand);
+
+		multipartUploads.delete(id);
+
+		return { success: true };
+	}
+
+	// POST /api/snapshots/:id/multipart/abort — abort multipart upload
+	if (method === "POST" && path.match(/^\/api\/snapshots\/[^/]+\/multipart\/abort$/)) {
+		const parts = path.split("/").filter(Boolean);
+		const id = parts[2];
+		const snapshot = snapshots.get(id);
+		if (!snapshot) throw new Error("Snapshot not found");
+
+		const body = await readBody(event);
+		const { uploadId } = body as { uploadId: string };
+		if (!uploadId) throw new Error("Missing uploadId");
+
+		try {
+			const abortCommand = new AbortMultipartUploadCommand({
+				Bucket: BUCKET,
+				Key: `snapshots/${id}`,
+				UploadId: uploadId as string,
+			});
+			await s3.send(abortCommand);
+		} catch {} // ignore abort errors
+
+		multipartUploads.delete(id);
+
+		return { success: true };
 	}
 
 	// GET /api/snapshots/:id/url — get a presigned GET URL for downloading

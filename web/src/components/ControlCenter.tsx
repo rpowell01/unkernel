@@ -213,6 +213,7 @@ function SnapshotSettings({ onClose }: { onClose: () => void }) {
 	const [snapshotName, setSnapshotName] = useState("");
 	const [restoreId, setRestoreId] = useState("");
 	const [configLoading, setConfigLoading] = useState(false);
+	const [snapshotProgress, setSnapshotProgress] = useState<{ loaded: number; total: number } | null>(null);
 	const vm = KW.snapshotVm;
 	const setVm = (v: any) => { KW.snapshotVm = v; };
 
@@ -280,14 +281,19 @@ function SnapshotSettings({ onClose }: { onClose: () => void }) {
 		if (!vm) return;
 		try {
 			setStatus("Creating snapshot…");
+			setSnapshotProgress({ loaded: 0, total: 0 });
 			console.log("[snapshot] doSnapshot: calling snapshotCreate...");
-			const info = await snapshotCreate(vm, snapshotName || `snapshot-${Date.now()}`);
+			const info = await snapshotCreate(vm, snapshotName || `snapshot-${Date.now()}`, (loaded, total) => {
+				setSnapshotProgress({ loaded, total });
+			});
 			console.log("[snapshot] doSnapshot: snapshotCreate returned:", info);
 			setSnapshots(prev => [...prev, info]);
 			setStatus("Snapshot created");
+			setSnapshotProgress(null);
 		} catch (e: any) {
 			console.error("[snapshot] doSnapshot: failed:", e);
 			setError(e?.message || "Snapshot failed");
+			setSnapshotProgress(null);
 			setStatus(null);
 		}
 	};
@@ -388,6 +394,20 @@ function SnapshotSettings({ onClose }: { onClose: () => void }) {
 			</div>
 			{status && <div className="px-3 py-1 text-[11px]" style={{ color: "var(--color-ok)" }}>{status}</div>}
 			{error && <div className="px-3 py-1 text-[11px]" style={{ color: "var(--color-err)" }}>{error}</div>}
+			{snapshotProgress && (
+				<div className="px-3 py-2">
+					<div className="flex items-center gap-1.5 mb-1">
+						<span className="text-[10px] text-faint">Uploading snapshot…</span>
+						<span className="text-[10px] text-faint ml-auto">
+							{Math.round((snapshotProgress.loaded / snapshotProgress.total) * 100)}%
+						</span>
+					</div>
+					<div className="w-full h-1 bg-ink/10 rounded-full overflow-hidden">
+						<div className="h-full bg-ok rounded-full transition-all duration-100"
+							style={{ width: `${(snapshotProgress.loaded / snapshotProgress.total) * 100}%` }}></div>
+					</div>
+				</div>
+			)}
 			<div className="px-3 pt-2 border-t border-ink/10">
 				<h3 className="text-xs font-semibold mb-1">Snapshots</h3>
 				<SnapshotActionBtn label="Create snapshot" onClick={doSnapshot} disabled={!vm} title="Park the guest and save its full state (CPU, memory, devices)" />
@@ -438,6 +458,7 @@ export function ControlCenter(props: PopoverProps) {
 	const random = useDesktop((s) => s.prefs.wallpaper.kind === "random");
 	const rolling = useDesktop((s) => s.pending === "random");
 	const [snapshotOpen, setSnapshotOpen] = useState(false);
+	const [snapshotProgress, setSnapshotProgress] = useState<{ loaded: number; total: number } | null>(null);
 
 	const up = ph === "running" || ph === "held" || ph === "suspending" ? st.guest?.raw.uptime ?? null : null;
 	const tiles = (pick: (it: MenuItem) => void): ReactNode[] => {
