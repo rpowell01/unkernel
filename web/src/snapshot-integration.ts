@@ -189,16 +189,26 @@ export async function snapshotCreate(vm: any, label: string): Promise<SnapshotIn
 	console.log("[snapshot] snapshotCreate: got presigned PUT URL, id=", id);
 
 	// Upload the snapshot bundle directly to S3
-	const res = await fetch(putUrl, {
-		method: "PUT",
-		body: bundle as unknown as BodyInit,
-		headers: { "content-type": "application/octet-stream" },
-	});
-	if (!res.ok) {
-		const body = await res.text().catch(() => "");
-		throw new Error(`Snapshot upload failed: ${res.status} ${body}`);
+	console.log("[snapshot] snapshotCreate: starting PUT upload to S3, size=", bundle.length, "bytes");
+	const t1 = performance.now();
+	try {
+		const res = await fetch(putUrl, {
+			method: "PUT",
+			body: bundle as unknown as BodyInit,
+			headers: { "content-type": "application/octet-stream" },
+		});
+		const ms = performance.now() - t1;
+		console.log("[snapshot] snapshotCreate: PUT upload completed in", Math.round(ms), "ms, status=", res.status);
+		if (!res.ok) {
+			const body = await res.text().catch(() => "");
+			throw new Error(`Snapshot upload failed: ${res.status} ${body}`);
+		}
+		console.log("[snapshot] snapshotCreate: upload completed, status=", res.status);
+	} catch (e: any) {
+		const ms = performance.now() - t1;
+		console.error("[snapshot] snapshotCreate: PUT upload failed after", Math.round(ms), "ms:", e);
+		throw e;
 	}
-	console.log("[snapshot] snapshotCreate: upload completed, status=", res.status);
 
 	return { id, label, createdAt: new Date().toISOString(), size: bundle.length };
 }
