@@ -38,6 +38,12 @@ async function fetchSnapshot(url: string, options?: RequestInit): Promise<Respon
 	return res;
 }
 
+/** Compute MD5 hash and return base64-encoded digest for Content-MD5 header. */
+async function md5Base64(data: Uint8Array): Promise<string> {
+	const hash = await crypto.subtle.digest("MD5", new Uint8Array(data));
+	return btoa(String.fromCharCode(...new Uint8Array(hash)));
+}
+
 /** List all snapshots stored on the server. */
 export async function snapshotList(): Promise<SnapshotInfo[]> {
 	const res = await fetchSnapshot(`${SNAPSHOT_API}/snapshots`);
@@ -76,10 +82,15 @@ export async function snapshotCreate(vm: any, label: string): Promise<SnapshotIn
 	const { id, url: putUrl } = await snapshotCreateUrl(label);
 
 	// Upload the snapshot binary directly to S3
+	// SeaweedFS requires Content-MD5 header for PUT requests
+	const md5 = await md5Base64(snapshotBytes);
 	const res = await fetch(putUrl, {
 		method: "PUT",
 		body: snapshotBytes as unknown as BodyInit,
-		headers: { "content-type": "application/octet-stream" },
+		headers: {
+			"content-type": "application/octet-stream",
+			"content-md5": md5,
+		},
 	});
 	if (!res.ok) {
 		const body = await res.text().catch(() => "");
