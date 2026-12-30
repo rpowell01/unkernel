@@ -374,7 +374,11 @@ function SnapshotSettings({ onClose, vm, setVm }: { onClose: () => void; vm: any
 }
 
 /** The Control Center (#tb-cc): the state, quick settings, About and the system apps, power. */
-export function ControlCenter(props: PopoverProps) {
+export function ControlCenter(props: PopoverProps & {
+	/** The snapshot VM, lifted to TopBar so it survives closing/re-opening the popover. */
+	snapshotVm: any;
+	setSnapshotVm: (vm: any) => void;
+}) {
 	const ui = KW.ui!;
 	const cfg = KW.config;
 	const st = useStats("lite");
@@ -389,7 +393,7 @@ export function ControlCenter(props: PopoverProps) {
 	const random = useDesktop((s) => s.prefs.wallpaper.kind === "random");
 	const rolling = useDesktop((s) => s.pending === "random");
 	const [snapshotOpen, setSnapshotOpen] = useState(false);
-	const [snapshotVm, setSnapshotVm] = useState<any>(null);
+	const { snapshotVm, setSnapshotVm } = props;
 
 	const up = ph === "running" || ph === "held" || ph === "suspending" ? st.guest?.raw.uptime ?? null : null;
 	const tiles = (pick: (it: MenuItem) => void): ReactNode[] => {

@@ -318,6 +318,9 @@ export function TopBar() {
 	// unpinned (hover() below): it goes when the mouse leaves the bar's popover controls and the popover; a click then pins it.
 	const [pop, setPop] = useState<{ view: string; kb: boolean; pinned: boolean } | null>(null);
 	const popOpen = !!pop;
+	/** The snapshot VM for the Control Center's snapshot settings: kept here (TopBar stays mounted)
+	 *  so it survives closing and re-opening the Control Center popover. */
+	const [snapshotVm, setSnapshotVm] = useState<any>(null);
 	/** The control a popover opens from. */
 	const fromId = (view: string) => (view === CC ? "tb-status" : `tb-${view}`);
 	/** Where the focus was when it opened (not in the bar), for Esc after the user tabbed into a mouse-opened one. */
@@ -437,7 +440,7 @@ export function TopBar() {
 					<ControlIcon size={16} /><span id="tb-status-label" className="sr-only">{label}</span>
 				</button>
 			</div>
-			{ccOn && <ControlCenter anchorId="tb-status" kb={pop.kb} inside={onPopControl} onClose={closePop} />}
+			{ccOn && <ControlCenter anchorId="tb-status" kb={pop.kb} inside={onPopControl} onClose={closePop} snapshotVm={snapshotVm} setSnapshotVm={setSnapshotVm} />}
 			{applet && pop && <applet.Panel key={applet.id} anchorId={`tb-${applet.id}`} kb={pop.kb} inside={onPopControl} onClose={closePop} />}
 		</header>
 	);
