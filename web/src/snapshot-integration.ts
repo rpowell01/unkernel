@@ -336,6 +336,8 @@ export async function snapshotCreate(
 		console.log("[snapshot] snapshotCreate: part", i + 1, "of", totalParts, "uploaded");
 	}
 
+	const { uploadId } = initData;
+
 	// Complete multipart upload
 	const completeRes = await fetch(`${SNAPSHOT_API}/snapshots/${id}/multipart/complete`, {
 		method: "POST",
