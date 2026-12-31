@@ -258,19 +258,21 @@ export async function snapshotCreate(
 	}
 	console.log("[snapshot] snapshotCreate: multipart init, uploadId=", initData.uploadId, "parts=", initData.partUrls.length);
 
-	// Upload chunks in parallel for speed on local networks
+	// Upload chunks with limited concurrency and retry for reliability
 	const CHUNK_SIZE = 5 * 1024 * 1024; // 5MB per part
 	const totalParts = Math.ceil(bundle.length / CHUNK_SIZE);
 	const completedParts: { partNumber: number; etag: string }[] = [];
+	const MAX_CONCURRENT = 2; // limit concurrent uploads to avoid overwhelming the server
+	const MAX_RETRIES = 3; // retry failed parts up to 3 times
 
-	const uploadPart = async (i: number): Promise<void> => {
+	const uploadPart = async (i: number, retryCount = 0): Promise<void> => {
 		const start = i * CHUNK_SIZE;
 		const end = Math.min(start + CHUNK_SIZE, bundle.length);
 		const chunk = bundle.slice(start, end);
 		const partNumber = i + 1;
 		const partUrl = initData.partUrls[i];
 
-		console.log("[snapshot] snapshotCreate: uploading part", partNumber, "/", totalParts, "size=", chunk.length, "bytes");
+		console.log("[snapshot] snapshotCreate: uploading part", partNumber, "/", totalParts, "size=", chunk.length, "bytes", "retry=", retryCount);
 
 		await new Promise<void>((resolve, reject) => {
 			const xhr = new XMLHttpRequest();
@@ -311,8 +313,35 @@ export async function snapshotCreate(
 		});
 	};
 
-	// Upload all parts in parallel
-	await Promise.all(initData.partUrls.map((_, i) => uploadPart(i)));
+	// Upload parts with limited concurrency and retry
+	const uploadWithRetry = async (i: number): Promise<void> => {
+		let lastError: Error | null = null;
+		for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+			try {
+				await uploadPart(i, attempt);
+				return;
+			} catch (e: any) {
+				lastError = e;
+				console.warn(`[snapshot] snapshotCreate: part ${i + 1} attempt ${attempt + 1} failed:`, e.message);
+				if (attempt < MAX_RETRIES) {
+					// Brief delay before retry
+					await new Promise(resolve => setTimeout(resolve, 1000 * (attempt + 1)));
+				}
+			}
+		}
+		throw lastError!;
+	};
+
+	// Upload parts in batches to limit concurrency
+	for (let batchStart = 0; batchStart < totalParts; batchStart += MAX_CONCURRENT) {
+		const batchEnd = Math.min(batchStart + MAX_CONCURRENT, totalParts);
+		const batchPromises: Promise<void>[] = [];
+		for (let i = batchStart; i < batchEnd; i++) {
+			batchPromises.push(uploadWithRetry(i));
+		}
+		await Promise.all(batchPromises);
+		console.log("[snapshot] snapshotCreate: batch complete, parts", batchStart + 1, "to", batchEnd, "of", totalParts);
+	}
 
 	// Complete multipart upload
 	const completeRes = await fetch(`${SNAPSHOT_API}/snapshots/${id}/multipart/complete`, {
