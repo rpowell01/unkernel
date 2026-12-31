@@ -286,11 +286,12 @@ export async function snapshotCreate(
 
 			xhr.onload = () => {
 				if (xhr.status >= 200 && xhr.status < 300) {
-					const etag = xhr.getResponseHeader("ETag")?.replace(/"/g, "");
+					const etag = xhr.getResponseHeader("ETag")?.trim();
 					if (!etag) {
 						reject(new Error(`Part ${partNumber} missing ETag`));
 						return;
 					}
+					// S3 expects ETag WITH quotes in CompleteMultipartUpload
 					completedParts.push({ partNumber, etag });
 					console.log("[snapshot] snapshotCreate: part", partNumber, "uploaded, etag=", etag);
 					resolve();
