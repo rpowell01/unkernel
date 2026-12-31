@@ -90,7 +90,9 @@ async function listSnapshotsFromS3(): Promise<Array<{ id: string; label: string;
 		Prefix: META_PREFIX,
 		Delimiter: "/",
 	}));
+	console.log("[snapshot] listSnapshotsFromS3 - S3 response:", JSON.stringify(res, null, 2));
 	const prefixes = res.CommonPrefixes ?? [];
+	console.log("[snapshot] listSnapshotsFromS3 - CommonPrefixes count:", prefixes.length);
 	const snapshots: Array<{ id: string; label: string; createdAt: string }> = [];
 	for (const prefix of prefixes) {
 		const key = prefix.Prefix!;
@@ -103,13 +105,17 @@ async function listSnapshotsFromS3(): Promise<Array<{ id: string; label: string;
 
 /** Check whether a snapshot exists in S3 (metadata file present). */
 async function snapshotExists(id: string): Promise<boolean> {
+	const metaKey = `${META_PREFIX}${id}/meta.json`;
+	console.log("[snapshot] snapshotExists - checking key:", metaKey);
 	try {
 		await s3.send(new HeadObjectCommand({
 			Bucket: BUCKET,
-			Key: `${META_PREFIX}${id}/meta.json`,
+			Key: metaKey,
 		}));
+		console.log("[snapshot] snapshotExists - metadata file found");
 		return true;
-	} catch {
+	} catch (e: any) {
+		console.log("[snapshot] snapshotExists - metadata file NOT found:", e.message);
 		return false;
 	}
 }
@@ -255,8 +261,12 @@ export default defineHandler(async (event) => {
 		try {
 			const parts = path.split("/").filter(Boolean);
 			const id = parts[parts.length - 2];
+			console.log("[snapshot] restore endpoint - snapshot ID:", id);
 			if (!id) throw new Error("Invalid snapshot ID");
-			if (!(await snapshotExists(id))) {
+			
+			const exists = await snapshotExists(id);
+			console.log("[snapshot] restore endpoint - snapshotExists result:", exists);
+			if (!exists) {
 				throw new Error("Snapshot not found");
 			}
 
@@ -264,8 +274,10 @@ export default defineHandler(async (event) => {
 				Bucket: BUCKET,
 				Key: `snapshots/${id}/${id}`,
 			});
+			console.log("[snapshot] restore endpoint - GetObjectCommand Key:", getCommand.input.Key);
 
 			const getUrl = await getSignedUrl(s3, getCommand, { expiresIn: 3600 });
+			console.log("[snapshot] restore endpoint - presigned URL generated");
 
 			return { url: getUrl };
 		} catch (e: any) {
