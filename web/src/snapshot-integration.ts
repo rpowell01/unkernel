@@ -268,7 +268,7 @@ export async function snapshotCreate(
 		const end = Math.min(start + CHUNK_SIZE, bundle.length);
 		const chunk = bundle.slice(start, end);
 		const partNumber = i + 1;
-		const partUrl = partUrls[i];
+		const partUrl = initData.partUrls[i];
 
 		console.log("[snapshot] snapshotCreate: uploading part", partNumber, "/", totalParts, "size=", chunk.length, "bytes");
 
