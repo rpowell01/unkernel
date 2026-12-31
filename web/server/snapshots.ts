@@ -164,7 +164,7 @@ export default defineHandler(async (event) => {
 			// Initiate multipart upload
 			const createResult = await s3.send(new CreateMultipartUploadCommand({
 				Bucket: BUCKET,
-				Key: `snapshots/${id}/`,
+				Key: `snapshots/${id}/${id}`,
 			}));
 			const UploadId = createResult.UploadId;
 			if (!UploadId) throw new Error("Failed to initiate multipart upload");
@@ -174,7 +174,7 @@ export default defineHandler(async (event) => {
 			for (let i = 1; i <= totalParts; i++) {
 				const uploadPartCommand = new UploadPartCommand({
 					Bucket: BUCKET,
-					Key: `snapshots/${id}/`,
+					Key: `snapshots/${id}/${id}`,
 					UploadId: UploadId as string,
 					PartNumber: i,
 				});
@@ -203,7 +203,7 @@ export default defineHandler(async (event) => {
 
 			const completeCommand = new CompleteMultipartUploadCommand({
 				Bucket: BUCKET,
-				Key: `snapshots/${id}/`,
+				Key: `snapshots/${id}/${id}`,
 				UploadId: uploadId as string,
 				MultipartUpload: {
 					Parts: completedParts.map((p: any) => ({
@@ -262,7 +262,7 @@ export default defineHandler(async (event) => {
 
 			const getCommand = new GetObjectCommand({
 				Bucket: BUCKET,
-				Key: `snapshots/${id}/`,
+				Key: `snapshots/${id}/${id}`,
 			});
 
 			const getUrl = await getSignedUrl(s3, getCommand, { expiresIn: 3600 });
