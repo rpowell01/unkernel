@@ -1,12 +1,14 @@
 // /api/snapshots: snapshot metadata and presigned URLs for S3 storage.
 // Snapshots are stored in an S3-compatible bucket (SeaweedFS) and managed
-// with in-memory metadata (id, label, createdAt). In production, this should
-// be backed by SQLite or PostgreSQL.
+// with metadata persisted in S3 (snapshots/{id}/meta.json) so snapshots
+// survive server restarts and can be restored on any unkernel instance.
 import { defineHandler } from "nitro";
 import {
 	S3Client,
 	PutObjectCommand,
 	GetObjectCommand,
+	HeadObjectCommand,
+	ListObjectsV2Command,
 	CreateMultipartUploadCommand,
 	UploadPartCommand,
 	CompleteMultipartUploadCommand,
@@ -28,10 +30,10 @@ const s3 = new S3Client({
 
 const BUCKET = process.env.SNAPSHOT_S3_BUCKET ?? "snapshots";
 
-// In-memory snapshot metadata (lost on server restart).
-const snapshots = new Map<string, { id: string; label: string; createdAt: string }>();
+// S3 key prefix for snapshot metadata files.
+const META_PREFIX = "snapshots/";
 
-// In-memory multipart upload state (lost on server restart).
+// In-memory multipart upload state (transient, only needed during an active upload session).
 const multipartUploads = new Map<
 	string,
 	{ uploadId: string; totalParts: number; completedParts: number }
@@ -57,13 +59,73 @@ async function readBody(event: any): Promise<Record<string, unknown>> {
 	});
 }
 
+/** Read snapshot metadata from S3 (snapshots/{id}/meta.json). */
+async function readSnapshotMeta(id: string): Promise<{ id: string; label: string; createdAt: string } | null> {
+	try {
+		const res = await s3.send(new GetObjectCommand({
+			Bucket: BUCKET,
+			Key: `${META_PREFIX}${id}/meta.json`,
+		}));
+		const body = await new Response(res.body as any).json();
+		return body as { id: string; label: string; createdAt: string };
+	} catch {
+		return null;
+	}
+}
+
+/** Write snapshot metadata to S3 (snapshots/{id}/meta.json). */
+async function writeSnapshotMeta(id: string, label: string): Promise<void> {
+	await s3.send(new PutObjectCommand({
+		Bucket: BUCKET,
+		Key: `${META_PREFIX}${id}/meta.json`,
+		Body: JSON.stringify({ id, label, createdAt: new Date().toISOString() }),
+		ContentType: "application/json",
+	}));
+}
+
+/** List all snapshots by scanning S3 for metadata files. */
+async function listSnapshotsFromS3(): Promise<Array<{ id: string; label: string; createdAt: string }>> {
+	const res = await s3.send(new ListObjectsV2Command({
+		Bucket: BUCKET,
+		Prefix: META_PREFIX,
+		Delimiter: "/",
+	}));
+	const prefixes = res.CommonPrefixes ?? [];
+	const snapshots: Array<{ id: string; label: string; createdAt: string }> = [];
+	for (const prefix of prefixes) {
+		const key = prefix.Prefix!;
+		const id = key.replace(META_PREFIX, "").replace(/\/$/, "");
+		const meta = await readSnapshotMeta(id);
+		if (meta) snapshots.push(meta);
+	}
+	return snapshots;
+}
+
+/** Check whether a snapshot exists in S3 (metadata file present). */
+async function snapshotExists(id: string): Promise<boolean> {
+	try {
+		await s3.send(new HeadObjectCommand({
+			Bucket: BUCKET,
+			Key: `${META_PREFIX}${id}/meta.json`,
+		}));
+		return true;
+	} catch {
+		return false;
+	}
+}
+
 export default defineHandler(async (event) => {
 	const method = event.method;
 	const path = event.path ?? "";
 
-	// GET /api/snapshots — list all snapshots
+	// GET /api/snapshots — list all snapshots (metadata read from S3)
 	if (method === "GET" && path === "/api/snapshots") {
-		return { snapshots: Array.from(snapshots.values()) };
+		try {
+			const snapshots = await listSnapshotsFromS3();
+			return { snapshots };
+		} catch (e: any) {
+			return { error: e.message || "Snapshot list failed", status: 500 };
+		}
 	}
 
 	// POST /api/snapshots — create a snapshot entry and return a presigned PUT URL
@@ -72,14 +134,15 @@ export default defineHandler(async (event) => {
 			const id = crypto.randomUUID();
 			const label = `snapshot-${Date.now()}`;
 
+			// Persist metadata in S3 so it survives server restarts.
+			await writeSnapshotMeta(id, label);
+
 			const putCommand = new PutObjectCommand({
 				Bucket: BUCKET,
 				Key: `snapshots/${id}`,
 			});
 
 			const putUrl = await getSignedUrl(s3, putCommand, { expiresIn: 3600 });
-
-			snapshots.set(id, { id, label, createdAt: new Date().toISOString() });
 
 			return { id, url: putUrl };
 		} catch (e: any) {
@@ -92,8 +155,7 @@ export default defineHandler(async (event) => {
 		try {
 			const parts = path.split("/").filter(Boolean);
 			const id = parts[2];
-			const snapshot = snapshots.get(id);
-			if (!snapshot) throw new Error("Snapshot not found");
+			if (!(await snapshotExists(id))) throw new Error("Snapshot not found");
 
 			const body = await readBody(event);
 			const totalParts = Number(body.totalParts);
@@ -133,8 +195,7 @@ export default defineHandler(async (event) => {
 		try {
 			const parts = path.split("/").filter(Boolean);
 			const id = parts[2];
-			const snapshot = snapshots.get(id);
-			if (!snapshot) throw new Error("Snapshot not found");
+			if (!(await snapshotExists(id))) throw new Error("Snapshot not found");
 
 			const body = await readBody(event);
 			const { uploadId, parts: completedParts } = body as { uploadId: string; parts: any[] };
@@ -166,8 +227,7 @@ export default defineHandler(async (event) => {
 		try {
 			const parts = path.split("/").filter(Boolean);
 			const id = parts[2];
-			const snapshot = snapshots.get(id);
-			if (!snapshot) throw new Error("Snapshot not found");
+			if (!(await snapshotExists(id))) throw new Error("Snapshot not found");
 
 			const body = await readBody(event);
 			const { uploadId } = body as { uploadId: string };
@@ -196,8 +256,7 @@ export default defineHandler(async (event) => {
 			const parts = path.split("/").filter(Boolean);
 			const id = parts[parts.length - 2];
 			if (!id) throw new Error("Invalid snapshot ID");
-			const snapshot = snapshots.get(id);
-			if (!snapshot) {
+			if (!(await snapshotExists(id))) {
 				throw new Error("Snapshot not found");
 			}
 
