@@ -37,7 +37,8 @@
 		},
 		"peacock.remoteColor": "#8c1ac9",
 		"chat.tools.terminal.autoApprove": {
-			"pnpm": true
+			"pnpm": true,
+			"git remote": true
 		}
 	}
 }
