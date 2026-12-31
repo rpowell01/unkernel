@@ -434,6 +434,11 @@ function SnapshotSettings({ onClose }: { onClose: () => void }) {
 					placeholder="snapshot-id" className="w-full text-xs border rounded px-1 py-1" />
 				<SnapshotActionBtn label="Restore" onClick={doRestore} disabled={!restoreId} />
 			</div>
+			<div className="px-3 pt-2 border-t border-ink/10">
+				<h3 className="text-xs font-semibold mb-1">Reset data disk</h3>
+				<p className="text-[10px] text-faint mb-1">Forget the saved data disk (the next boot starts from the template), then reload.</p>
+				<SnapshotActionBtn label="Reset Unkernel to Default" onClick={async () => { await KW.resetData(); }} />
+			</div>
 			<div className="px-3 pt-2 pb-2">
 				<SnapshotActionBtn label="Close" onClick={onClose} className="w-full" />
 			</div>
