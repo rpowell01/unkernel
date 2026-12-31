@@ -329,7 +329,6 @@ function SnapshotSettings({ onClose }: { onClose: () => void }) {
 				cpus: 1,
 				memoryMiB: 512,
 				cmdline: "console=hvc0 rdinit=/init",
-				...(hasDataDisk ? { disks: [{ kind: "data", template: "bundled", mode: "persistent" }] } : {}),
 				restore: snap,
 			});
 			console.log("[snapshot] doRestore: createKernelOn completed, kernel=", !!kernel);
