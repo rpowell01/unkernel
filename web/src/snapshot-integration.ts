@@ -304,7 +304,7 @@ export async function snapshotCreate(
 
 			xhr.onerror = () => reject(new Error(`Part ${partNumber} upload network error`));
 			xhr.ontimeout = () => reject(new Error(`Part ${partNumber} upload timeout`));
-			xhr.timeout = 300000; // 5 minutes per part
+			xhr.timeout = 30000; // 30 seconds per part - sufficient for local network 5MB uploads
 
 			// Convert Uint8Array to Blob for reliable S3 PUT upload
 			const blob = new Blob([chunk]);
