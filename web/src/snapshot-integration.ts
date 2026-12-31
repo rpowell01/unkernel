@@ -258,11 +258,10 @@ export async function snapshotCreate(
 	}
 	console.log("[snapshot] snapshotCreate: multipart init, uploadId=", initData.uploadId, "parts=", initData.partUrls.length);
 
-	// Upload chunks with limited concurrency and retry for reliability
+	// Upload parts sequentially (one at a time) with retry for reliability
 	const CHUNK_SIZE = 5 * 1024 * 1024; // 5MB per part
 	const totalParts = Math.ceil(bundle.length / CHUNK_SIZE);
 	const completedParts: { partNumber: number; etag: string }[] = [];
-	const MAX_CONCURRENT = 2; // limit concurrent uploads to avoid overwhelming the server
 	const MAX_RETRIES = 3; // retry failed parts up to 3 times
 
 	const uploadPart = async (i: number, retryCount = 0): Promise<void> => {
@@ -304,7 +303,7 @@ export async function snapshotCreate(
 
 			xhr.onerror = () => reject(new Error(`Part ${partNumber} upload network error`));
 			xhr.ontimeout = () => reject(new Error(`Part ${partNumber} upload timeout`));
-			xhr.timeout = 30000; // 30 seconds per part - sufficient for local network 5MB uploads
+			xhr.timeout = 300000; // 5 minutes per part
 
 			// Convert Uint8Array to Blob for reliable S3 PUT upload
 			const blob = new Blob([chunk]);
@@ -313,7 +312,7 @@ export async function snapshotCreate(
 		});
 	};
 
-	// Upload parts with limited concurrency and retry
+	// Upload parts sequentially with retry
 	const uploadWithRetry = async (i: number): Promise<void> => {
 		let lastError: Error | null = null;
 		for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
@@ -332,15 +331,9 @@ export async function snapshotCreate(
 		throw lastError!;
 	};
 
-	// Upload parts in batches to limit concurrency
-	for (let batchStart = 0; batchStart < totalParts; batchStart += MAX_CONCURRENT) {
-		const batchEnd = Math.min(batchStart + MAX_CONCURRENT, totalParts);
-		const batchPromises: Promise<void>[] = [];
-		for (let i = batchStart; i < batchEnd; i++) {
-			batchPromises.push(uploadWithRetry(i));
-		}
-		await Promise.all(batchPromises);
-		console.log("[snapshot] snapshotCreate: batch complete, parts", batchStart + 1, "to", batchEnd, "of", totalParts);
+	for (let i = 0; i < totalParts; i++) {
+		await uploadWithRetry(i);
+		console.log("[snapshot] snapshotCreate: part", i + 1, "of", totalParts, "uploaded");
 	}
 
 	// Complete multipart upload
