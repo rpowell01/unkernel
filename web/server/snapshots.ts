@@ -139,7 +139,7 @@ export default defineHandler(async (event) => {
 
 			const putCommand = new PutObjectCommand({
 				Bucket: BUCKET,
-				Key: `snapshots/${id}`,
+				Key: `snapshots/${id}/`,
 			});
 
 			const putUrl = await getSignedUrl(s3, putCommand, { expiresIn: 3600 });
@@ -236,7 +236,7 @@ export default defineHandler(async (event) => {
 			try {
 				const abortCommand = new AbortMultipartUploadCommand({
 					Bucket: BUCKET,
-					Key: `snapshots/${id}`,
+					Key: `snapshots/${id}/`,
 					UploadId: uploadId as string,
 				});
 				await s3.send(abortCommand);
@@ -262,7 +262,7 @@ export default defineHandler(async (event) => {
 
 			const getCommand = new GetObjectCommand({
 				Bucket: BUCKET,
-				Key: `snapshots/${id}`,
+				Key: `snapshots/${id}/`,
 			});
 
 			const getUrl = await getSignedUrl(s3, getCommand, { expiresIn: 3600 });
