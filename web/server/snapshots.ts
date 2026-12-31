@@ -236,7 +236,7 @@ export default defineHandler(async (event) => {
 			try {
 				const abortCommand = new AbortMultipartUploadCommand({
 					Bucket: BUCKET,
-					Key: `snapshots/${id}/`,
+					Key: `snapshots/${id}/${id}`,
 					UploadId: uploadId as string,
 				});
 				await s3.send(abortCommand);
