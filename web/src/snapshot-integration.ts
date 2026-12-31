@@ -258,12 +258,12 @@ export async function snapshotCreate(
 	}
 	console.log("[snapshot] snapshotCreate: multipart init, uploadId=", initData.uploadId, "parts=", initData.partUrls.length);
 
-	// Upload each chunk sequentially with progress tracking
+	// Upload chunks in parallel for speed on local networks
 	const CHUNK_SIZE = 5 * 1024 * 1024; // 5MB per part
 	const totalParts = Math.ceil(bundle.length / CHUNK_SIZE);
 	const completedParts: { partNumber: number; etag: string }[] = [];
 
-	for (let i = 0; i < totalParts; i++) {
+	const uploadPart = async (i: number): Promise<void> => {
 		const start = i * CHUNK_SIZE;
 		const end = Math.min(start + CHUNK_SIZE, bundle.length);
 		const chunk = bundle.slice(start, end);
@@ -309,7 +309,10 @@ export async function snapshotCreate(
 
 			xhr.send(blob);
 		});
-	}
+	};
+
+	// Upload all parts in parallel
+	await Promise.all(initData.partUrls.map((_, i) => uploadPart(i)));
 
 	// Complete multipart upload
 	const completeRes = await fetch(`${SNAPSHOT_API}/snapshots/${id}/multipart/complete`, {
