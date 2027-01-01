@@ -9,6 +9,7 @@ import {
 	GetObjectCommand,
 	HeadObjectCommand,
 	ListObjectsV2Command,
+	DeleteObjectCommand,
 	CreateMultipartUploadCommand,
 	UploadPartCommand,
 	CompleteMultipartUploadCommand,
@@ -168,6 +169,35 @@ export default defineHandler(async (event) => {
 			return { id, url: putUrl };
 		} catch (e: any) {
 			return { error: e.message || "Snapshot create failed", status: 500 };
+		}
+	}
+
+	// DELETE /api/snapshots/:id — delete a snapshot from S3
+	if (method === "DELETE" && path.startsWith("/api/snapshots/")) {
+		const id = path.split("/")[3];
+		if (!id) {
+			return { error: "Snapshot ID required", status: 400 };
+		}
+		try {
+			// Delete metadata file
+			await s3.send(new DeleteObjectCommand({
+				Bucket: BUCKET,
+				Key: `${META_PREFIX}${id}/meta.json`,
+			}));
+			// Delete snapshot data directory (all objects under snapshots/{id}/)
+			const listRes = await s3.send(new ListObjectsV2Command({
+				Bucket: BUCKET,
+				Prefix: `snapshots/${id}/`,
+			}));
+			for (const obj of listRes.Contents || []) {
+				await s3.send(new DeleteObjectCommand({
+					Bucket: BUCKET,
+					Key: obj.Key!,
+				}));
+			}
+			return { success: true, message: `Snapshot ${id} deleted` };
+		} catch (e: any) {
+			return { error: e.message || "Snapshot delete failed", status: 500 };
 		}
 	}
 

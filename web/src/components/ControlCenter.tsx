@@ -54,7 +54,7 @@ import { openSection, openSettings, SETTINGS, SYSTEM } from "../sysapps.ts";
 import { openItem } from "../winmenu.tsx";
 import { isVisible, useWm } from "../wm.ts";
 import { openAbout } from "./About.tsx";
-import { snapshotCreate, snapshotRestore, snapshotList, type SnapshotInfo } from "../snapshot-integration.ts";
+import { snapshotCreate, snapshotRestore, snapshotList, snapshotDelete, type SnapshotInfo } from "../snapshot-integration.ts";
 import { detachDataDisk } from "../data.ts";
 import { DisplayIcon, FullscreenIcon, LayersIcon, LogIcon, PauseIcon, PlayIcon, RebootIcon, ShuffleIcon, Triangle } from "./icons.tsx";
 import { menuKeys } from "./KeyHint.tsx";
@@ -368,6 +368,19 @@ function SnapshotSettings({ onClose }: { onClose: () => void }) {
 		}
 	};
 
+	const doDeleteSnapshot = async (id: string) => {
+		if (!vm) return;
+		try {
+			await snapshotDelete(id);
+			await listSnapshots();
+			setStatus("Snapshot deleted");
+		} catch (e: any) {
+			console.error("[snapshot] doDeleteSnapshot: failed:", e);
+			const msg = e?.message || "Delete failed";
+			setError(msg);
+		}
+	};
+
 	return (
 		<div className="flex flex-col gap-1">
 			<div className="px-3 pt-2 pb-1">
@@ -465,9 +478,10 @@ function SnapshotSettings({ onClose }: { onClose: () => void }) {
 					<ul className="space-y-1 mt-2">
 						{snapshots.map((cp) => (
 							<li key={cp.id} className="flex items-center gap-2 px-1 py-1 text-xs border rounded bg-white/90 cursor-pointer hover:bg-ink/5"
-								title={cp.label} onClick={() => setRestoreId(cp.id)}>
+								title={cp.label}>
 								<span className="min-w-[80px] truncate">{cp.label}</span>
 								<input type="text" value={cp.id} readOnly className="flex-1 text-xs border-none bg-transparent" onClick={(e) => (e.target as HTMLInputElement).select()} />
+								<button type="button" onClick={() => doDeleteSnapshot(cp.id)} title="Delete this snapshot" className="px-2 py-0.5 text-[10px] text-red-600 hover:bg-red-50 rounded border border-red-200">Delete</button>
 							</li>
 						))}
 					</ul>

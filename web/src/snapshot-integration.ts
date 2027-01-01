@@ -160,6 +160,14 @@ export async function snapshotList(): Promise<SnapshotInfo[]> {
 	return data.snapshots || data;
 }
 
+/** Delete a snapshot from S3 storage by ID. */
+export async function snapshotDelete(id: string): Promise<void> {
+	const res = await fetchSnapshot(`${SNAPSHOT_API}/snapshots/${id}`, {
+		method: "DELETE",
+	});
+	if (!res.ok) throw new Error(`Snapshot delete failed: ${res.status}`);
+}
+
 /** Get a presigned PUT URL for uploading a new snapshot. Returns { id, url }. */
 export async function snapshotCreateUrl(label: string): Promise<{ id: string; url: string }> {
 	const res = await fetchSnapshot(`${SNAPSHOT_API}/snapshots`, {
