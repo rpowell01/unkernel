@@ -478,7 +478,8 @@ function SnapshotSettings({ onClose }: { onClose: () => void }) {
 					<ul className="space-y-1 mt-2">
 						{snapshots.map((cp) => (
 							<li key={cp.id} className="flex items-center gap-2 px-1 py-1 text-xs border rounded bg-white/90 cursor-pointer hover:bg-ink/5"
-								title={cp.label}>
+								title={cp.label}
+								onClick={() => setRestoreId(cp.id)}>
 								<span className="min-w-[80px] truncate">{cp.label}</span>
 								<input type="text" value={cp.id} readOnly className="flex-1 text-xs border-none bg-transparent" onClick={(e) => (e.target as HTMLInputElement).select()} />
 								<button type="button" onClick={() => doDeleteSnapshot(cp.id)} title="Delete this snapshot" className="px-2 py-0.5 text-[10px] text-red-600 hover:bg-red-50 rounded border border-red-200">Delete</button>

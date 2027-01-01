@@ -10,6 +10,7 @@ import {
 	HeadObjectCommand,
 	ListObjectsV2Command,
 	DeleteObjectCommand,
+	DeleteObjectsCommand,
 	CreateMultipartUploadCommand,
 	UploadPartCommand,
 	CompleteMultipartUploadCommand,
@@ -175,15 +176,28 @@ export default defineHandler(async (event) => {
 	// DELETE /api/snapshots/:id — delete a snapshot from S3
 	if (method === "DELETE" && path.startsWith("/api/snapshots/")) {
 		const id = path.split("/")[3];
+		console.log("[snapshot] DELETE request for id:", id);
 		if (!id) {
 			return { error: "Snapshot ID required", status: 400 };
 		}
 		try {
-			// Delete metadata file
-			await s3.send(new DeleteObjectCommand({
+			// List all objects under the snapshot prefix
+			const listRes = await s3.send(new ListObjectsV2Command({
 				Bucket: BUCKET,
-				Key: `${META_PREFIX}${id}/meta.json`,
+				Prefix: `${META_PREFIX}${id}/`,
 			}));
+			const keysToDelete = [...(listRes.Contents || []), ...(listRes.CommonPrefixes || [])].map(obj => obj.Key);
+			console.log("[snapshot] Objects to delete:", keysToDelete);
+			
+			// Delete all objects including metadata
+			if (keysToDelete.length > 0) {
+				await s3.send(new DeleteObjectsCommand({
+					Bucket: BUCKET,
+					Delete: {
+						Objects: keysToDelete.map(key => ({ Key: key })),
+					},
+				}));
+			}
 			// Delete snapshot data directory (all objects under snapshots/{id}/)
 			const listRes = await s3.send(new ListObjectsV2Command({
 				Bucket: BUCKET,
