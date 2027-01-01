@@ -15,9 +15,8 @@
 
 import { decodeSnapshot, encodeSnapshot, type KernelSnapshot } from "../../js/core/snapshot.ts";
 import { decodeKwsparse, gzipBlob, gunzipIfNeeded } from "../../js/core/kwsparse.ts";
-import { dataDiskStore, importDataDisk } from "../../js/web/disk.ts";
+import { dataDiskStore, importDataDisk, DATA_DISK_NAME, DATA_DISK_VERSION } from "../../js/web/disk.ts";
 import { KW } from "./kw.ts";
-import { isFencedIdentity, unfencedIdentity, DATA_DISK_NAME, DATA_DISK_VERSION } from "../../js/web/disk.ts";
 
 const SNAPSHOT_API = typeof __VITE_SNAPSHOT_API__ !== "undefined" && __VITE_SNAPSHOT_API__ !== "" ? __VITE_SNAPSHOT_API__ : "/api";
 
@@ -458,7 +457,7 @@ export async function snapshotCreate(
  *  fix up the data disk store's metadata to match the snapshot, and return
  *  the decoded KernelSnapshot with its disk entries intact.
  *  @param onProgress - optional step description callback ("Requesting download…", etc.) */
-export async function snapshotRestore(id: string, onProgress?: (step: string) => void): Promise<KernelSnapshot> {
+export async function snapshotRestore(id: string, onProgress?: (step: string) => void): Promise<{ snap: KernelSnapshot; diskIdentity?: { identity: string; gen: number; uid: string } | null }> {
 	console.log("[snapshot] snapshotRestore: starting, id=", id);
 	onProgress?.("Requesting snapshot download URL…");
 	const getUrl = await snapshotGetUrl(id);
@@ -469,7 +468,7 @@ export async function snapshotRestore(id: string, onProgress?: (step: string) =>
 	const bundle = new Uint8Array(await res.arrayBuffer());
 	console.log("[snapshot] snapshotRestore: downloaded bundle =", bundle.length, "bytes");
 	onProgress?.(`Decoding snapshot (${(bundle.length / 1048576).toFixed(1)} MiB)…`);
-	const { snapBytes, diskBytes } = unbundleSnapshot(bundle);
+	const { snapBytes, diskBytes, diskIdentity } = unbundleSnapshot(bundle);
 
 	// Decode the snapshot first so we can read its disk metadata.
 	const snap = decodeSnapshot(snapBytes);
@@ -527,6 +526,6 @@ export async function snapshotRestore(id: string, onProgress?: (step: string) =>
 		}
 	}
 
-	console.log("[snapshot] snapshotRestore: returning snap with", snap.disks?.length ?? 0, "disks");
-	return snap;
+	console.log("[snapshot] snapshotRestore: returning snap with", snap.disks?.length ?? 0, "disks", "diskIdentity=", diskIdentity);
+	return { snap, diskIdentity };
 }

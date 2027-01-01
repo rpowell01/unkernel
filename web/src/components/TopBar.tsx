@@ -229,12 +229,12 @@ export function SnapshotButton({ placement = "top" }: { placement?: "top" | "bot
 		if (!restoreId) return;
 		try {
 			setStatus("Restoring…");
-			const snapshotBytes = await snapshotRestore(restoreId);
+			const { snap } = await snapshotRestore(restoreId);
 			const platform = webPlatform(kernelUrl);
 			const kernel = await createKernelOn(platform, {
 				cpus: 1,
 				memoryMiB: 512,
-				restore: snapshotBytes,
+				restore: snap,
 			});
 			setVm(kernel);
 			setStatus("Restored from snapshot");

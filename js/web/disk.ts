@@ -439,12 +439,15 @@ export interface DataDiskNameOptions {
 	backend?: DataDiskBackend;
 	/** OPFS: this directory instead of OPFS's kwdisk/<name>-<version> (another file system, a test's in-memory one; no worker needed then). */
 	dir?: OpfsDiskDir;
+	/** Restore: pre-existing disk uid to use instead of generating a new one. */
+	uid?: string;
 }
 
 /** The store of a data disk: database "kwdisk:<name>-<version>" and its identity. */
-export function dataDiskStore(size: number, { name = DATA_DISK_NAME, version = DATA_DISK_VERSION, log }: DataDiskNameOptions = {}): { store: IdbStore; identity: string } {
+export function dataDiskStore(size: number, { name = DATA_DISK_NAME, version = DATA_DISK_VERSION, log, uid }: DataDiskNameOptions & { uid?: string } = {}): { store: IdbStore; identity: string } {
 	const id = `${name}-${version}`;
-	return { store: new IdbStore(id, { log }), identity: `${id} size=${size} bs=${BLOCK}` };
+	const uidPart = uid ? ` uid=${uid}` : "";
+	return { store: new IdbStore(id, { log }), identity: `${id} size=${size} bs=${BLOCK}${uidPart}` };
 }
 
 /** Appended to the IndexedDB identity of a data disk moved to OPFS or set aside for a new one (its blocks go with clearMovedDataDisk(); the meta stays). */
@@ -534,14 +537,14 @@ const wantSize = (tpl: KwsparseImage, size: number | undefined) =>
 	size !== undefined && size > 0 ? Math.max(tpl.size, Math.floor(size / BLOCK) * BLOCK) : undefined;
 
 async function openIdbDataDisk({ name = DATA_DISK_NAME, version = DATA_DISK_VERSION, template, mode = "persistent",
-	snapshotLimit = 64 * 1048576, size, log = (m) => console.warn(m), onError }: OpenDataDiskOptions): Promise<CowDisk> {
-	console.log("[snapshot] openIdbDataDisk: name=", name, "version=", version, "mode=", mode, "size=", size, "haveIdb=", typeof indexedDB !== "undefined");
+	snapshotLimit = 64 * 1048576, size, log = (m) => console.warn(m), onError, uid }: OpenDataDiskOptions): Promise<CowDisk> {
+	console.log("[snapshot] openIdbDataDisk: name=", name, "version=", version, "mode=", mode, "size=", size, "uid=", uid, "haveIdb=", typeof indexedDB !== "undefined");
 	const tpl = await decodeTemplate(template);
 	console.log("[snapshot] openIdbDataDisk: template decoded, size=", tpl.size, "indices=", tpl.indices.length);
 	const haveIdb = typeof indexedDB !== "undefined";
 	const want = wantSize(tpl, size);
-	const { store } = dataDiskStore(0, { name, version, log });
-	const idOf = (n: number) => dataDiskStore(n, { name, version }).identity;
+	const { store } = dataDiskStore(0, { name, version, log, uid });
+	const idOf = (n: number) => dataDiskStore(n, { name, version, uid }).identity;
 
 	if (mode !== "persistent" || !haveIdb) {
 		console.log("[snapshot] openIdbDataDisk: taking in-memory path (mode=", mode, "haveIdb=", haveIdb, ")");
@@ -610,11 +613,11 @@ async function openOpfsDisk(name: string, version: string, { dir, log, onError, 
 }
 
 async function openOpfsDataDisk({ name = DATA_DISK_NAME, version = DATA_DISK_VERSION, template, mode = "persistent", size,
-	log = (m) => console.warn(m), onError, waitMs, dir }: OpenDataDiskOptions): Promise<OpfsDisk> {
+	log = (m) => console.warn(m), onError, waitMs, dir, uid }: OpenDataDiskOptions): Promise<OpfsDisk> {
 	if (mode !== "persistent") throw new Error("the OPFS data disk has no snapshot mode (use the IndexedDB backend for an in-memory copy)");
 	const tpl = await decodeTemplate(template);
 	const want = wantSize(tpl, size);
-	const idOf = (n: number) => dataDiskStore(n, { name, version }).identity;
+	const idOf = (n: number) => dataDiskStore(n, { name, version, uid }).identity;
 	const disk = await openOpfsDisk(name, version, { dir, log, onError, waitMs });
 	try {
 		if (!disk.complete) {

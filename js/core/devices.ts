@@ -110,6 +110,8 @@ export interface DataDiskSpec extends SpecCommon {
 	snapshotLimit?: number;
 	/** The disk's size in bytes: a new or smaller saved disk is made or grown this large, never shrunk (openDataDisk()'s `size`). */
 	size?: number;
+	/** Restore: pre-existing disk identity (uid, gen) to use instead of generating a new one. Set from snapshot metadata for OPFS disks. */
+	diskIdentity?: { identity: string; gen: number; uid: string } | null;
 }
 
 export type DiskSpec = FileDiskSpec | HttpDiskSpec | HttpPartsDiskSpec | DataDiskSpec;

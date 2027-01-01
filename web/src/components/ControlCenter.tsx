@@ -330,11 +330,11 @@ function SnapshotSettings({ onClose }: { onClose: () => void }) {
 				console.log("[snapshot] doRestore: data disk detached, KW.dataDisk set to null");
 			}
 			console.log("[snapshot] doRestore: calling snapshotRestore...");
-			const snap = await snapshotRestore(restoreId, (step) => {
+			const { snap, diskIdentity } = await snapshotRestore(restoreId, (step) => {
 				console.log("[snapshot] doRestore: progress:", step);
 				setRestoreProgress({ step });
 			});
-			console.log("[snapshot] doRestore: snapshotRestore returned, snap.disks=", snap.disks?.length ?? 0, "disks");
+			console.log("[snapshot] doRestore: snapshotRestore returned, snap.disks=", snap.disks?.length ?? 0, "disks, diskIdentity=", diskIdentity);
 			for (const d of snap.disks ?? []) {
 				console.log("[snapshot] doRestore: disk[", d.name, "]: identity=", d.identity, "gen=", d.gen);
 			}
@@ -348,7 +348,7 @@ function SnapshotSettings({ onClose }: { onClose: () => void }) {
 				cpus: 1,
 				memoryMiB: 512,
 				cmdline: "console=hvc0 rdinit=/init",
-				disks: [{ kind: "data", template: "bundled", mode: "persistent" }],
+				disks: [{ kind: "data", template: "bundled", mode: "persistent", diskIdentity }],
 				restore: snap,
 			});
 			console.log("[snapshot] doRestore: createKernelOn completed, kernel=", !!kernel);

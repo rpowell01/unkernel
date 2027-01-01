@@ -35,7 +35,7 @@ export const webDevices: DeviceRegistry = extendDevices(coreDevices, {
 			const template = spec.template === "bundled" ? bundledBoot(ctx.module).datadisk : spec.template;
 			if (!template) throw new Error("no template (the kernel has no unkernel.datadisk section)");
 			console.log("[snapshot] data handler: template size=", (template as any)?.size, "indices=", (template as any)?.indices?.length);
-			const common = { template, name: spec.name, version: spec.version, size: spec.size, log: ctx.log };
+			const common = { template, name: spec.name, version: spec.version, size: spec.size, log: ctx.log, uid: spec.diskIdentity?.uid };
 			const opfs = spec.backend === "opfs";
 			if (spec.mode === "snapshot") {
 				if (opfs) throw new Error("the OPFS data disk has no snapshot mode");
