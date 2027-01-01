@@ -1990,7 +1990,7 @@ export function start(): void {
 					...common, ...glDevices(), worker: true, kernel, compileInWorker: typeof kernel === "string", kernelFetch: { cache: "default" },
 					cpus: smp ? cfg.cpus : undefined, // the worker starts the other CPUs (js/web/cpu.ts)
 					shared: cfg.shared ? undefined : false, // shared memory where the page is cross-origin isolated (?shared=0: never)
-					disks: dataDisks as DiskSpec[], onDiskError: (_i, e) => saveError(e),
+					disks: restore?.disks ? (restore.disks as DiskSpec[]) : dataDisks as DiskSpec[], onDiskError: (_i, e) => saveError(e),
 					distro: distro?.url, // a spec the page makes (relative to the page); the worker opens it
 					net: netSpec(), // Wisp, in the worker (net.ts)
 					restore, transferRestore: true, // the snapshot is read for this boot only
@@ -2002,7 +2002,7 @@ export function start(): void {
 						return inWorker(new URL(kernelUrl, location.href).href);
 					})
 					: createKernel({
-						...common, ...glDevices(), kernel: module, disks: dataDisks as BlockDevice[], restore, distro: distroDisk ?? undefined,
+						...common, ...glDevices(), kernel: module, disks: restore?.disks ? (restore.disks as BlockDevice[]) : dataDisks as BlockDevice[], restore, distro: distroDisk ?? undefined,
 						net: tailscale ? netSpec() : browserNet({ enabled: cfg.net, servers: cfg.wisp, routes: cfg.routes, log }), // Wisp (net.ts)
 					});
 			};
