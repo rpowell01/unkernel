@@ -151,6 +151,12 @@ export async function snapshotList(): Promise<SnapshotInfo[]> {
 	} catch (e) {
 		throw new Error(`Snapshot list failed: Invalid JSON response from server. Details: ${text.substring(0, 200)}`);
 	}
+	if (data.debug) {
+		console.log("[snapshot] snapshotList debug:", JSON.stringify(data.debug));
+	}
+	if (data.error) {
+		console.log("[snapshot] snapshotList error:", data.error);
+	}
 	return data.snapshots || data;
 }
 

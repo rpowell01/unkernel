@@ -84,27 +84,35 @@ async function writeSnapshotMeta(id: string, label: string): Promise<void> {
 }
 
 /** List all snapshots by scanning S3 for metadata files. */
-async function listSnapshotsFromS3(): Promise<Array<{ id: string; label: string; createdAt: string }>> {
+async function listSnapshotsFromS3(): Promise<{
+	snapshots: Array<{ id: string; label: string; createdAt: string }>;
+	debug: Record<string, unknown>;
+}> {
 	const res = await s3.send(new ListObjectsV2Command({
 		Bucket: BUCKET,
 		Prefix: META_PREFIX,
 		Delimiter: "/",
 	}));
-	console.log("[snapshot] listSnapshotsFromS3 - S3 response keys:", JSON.stringify(res.Keys ?? [], null, 2));
-	console.log("[snapshot] listSnapshotsFromS3 - S3 response CommonPrefixes:", JSON.stringify(res.CommonPrefixes ?? [], null, 2));
 	const prefixes = res.CommonPrefixes ?? [];
-	console.log("[snapshot] listSnapshotsFromS3 - CommonPrefixes count:", prefixes.length);
-	console.log("[snapshot] listSnapshotsFromS3 - CommonPrefixes:", JSON.stringify(prefixes));
 	const snapshots: Array<{ id: string; label: string; createdAt: string }> = [];
+	const missingMeta: string[] = [];
 	for (const prefix of prefixes) {
 		const key = prefix.Prefix!;
 		const id = key.replace(META_PREFIX, "").replace(/\/$/, "");
-		console.log("[snapshot] listSnapshotsFromS3 - processing id:", id);
 		const meta = await readSnapshotMeta(id);
 		if (meta) snapshots.push(meta);
-		else console.log("[snapshot] listSnapshotsFromS3 - no meta for id:", id);
+		else missingMeta.push(id);
 	}
-	return snapshots;
+	return {
+		snapshots,
+		debug: {
+			bucket: BUCKET,
+			prefix: META_PREFIX,
+			keys: (res.Contents ?? []).map((o) => o.Key),
+			commonPrefixes: prefixes.map((p) => p.Prefix),
+			missingMeta,
+		},
+	};
 }
 
 /** Check whether a snapshot exists in S3 (metadata file present). */
@@ -131,10 +139,10 @@ export default defineHandler(async (event) => {
 	// GET /api/snapshots — list all snapshots (metadata read from S3)
 	if (method === "GET" && path === "/api/snapshots") {
 		try {
-			const snapshots = await listSnapshotsFromS3();
-			return { snapshots };
+			const { snapshots, debug } = await listSnapshotsFromS3();
+			return { snapshots, debug };
 		} catch (e: any) {
-			return { error: e.message || "Snapshot list failed", status: 500 };
+			return { error: e.message || "Snapshot list failed", status: 500, debug: { error: e.message } };
 		}
 	}
 
