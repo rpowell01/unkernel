@@ -61,16 +61,12 @@ async function readBody(event: any): Promise<Record<string, unknown>> {
 
 /** Read snapshot metadata from S3 (snapshots/{id}/meta.json). */
 async function readSnapshotMeta(id: string): Promise<{ id: string; label: string; createdAt: string } | null> {
-	try {
-		const res = await s3.send(new GetObjectCommand({
-			Bucket: BUCKET,
-			Key: `${META_PREFIX}${id}/meta.json`,
-		}));
-		const body = await new Response(res.body as any).json();
-		return body as { id: string; label: string; createdAt: string };
-	} catch {
-		return null;
-	}
+	const res = await s3.send(new GetObjectCommand({
+		Bucket: BUCKET,
+		Key: `${META_PREFIX}${id}/meta.json`,
+	}));
+	const text = await (res.Body as any)?.transformToString();
+	return JSON.parse(text) as { id: string; label: string; createdAt: string };
 }
 
 /** Write snapshot metadata to S3 (snapshots/{id}/meta.json). */
@@ -96,12 +92,18 @@ async function listSnapshotsFromS3(): Promise<{
 	const prefixes = res.CommonPrefixes ?? [];
 	const snapshots: Array<{ id: string; label: string; createdAt: string }> = [];
 	const missingMeta: string[] = [];
+	const metaErrors: Record<string, string> = {};
 	for (const prefix of prefixes) {
 		const key = prefix.Prefix!;
 		const id = key.replace(META_PREFIX, "").replace(/\/$/, "");
-		const meta = await readSnapshotMeta(id);
-		if (meta) snapshots.push(meta);
-		else missingMeta.push(id);
+		try {
+			const meta = await readSnapshotMeta(id);
+			if (meta) snapshots.push(meta);
+			else missingMeta.push(id);
+		} catch (e: any) {
+			missingMeta.push(id);
+			metaErrors[id] = e?.message ?? String(e);
+		}
 	}
 	return {
 		snapshots,
@@ -111,6 +113,7 @@ async function listSnapshotsFromS3(): Promise<{
 			keys: (res.Contents ?? []).map((o) => o.Key),
 			commonPrefixes: prefixes.map((p) => p.Prefix),
 			missingMeta,
+			metaErrors,
 		},
 	};
 }
