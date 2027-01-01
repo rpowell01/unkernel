@@ -185,6 +185,11 @@ export default defineHandler(async (event) => {
 			
 			console.log("[snapshot] Objects to delete:", keysToDelete);
 			
+			if (keysToDelete.length === 0) {
+				console.warn("[snapshot] No objects found for id:", id, "prefix:", `${META_PREFIX}${id}/`);
+				return { success: false, message: `No snapshot data found for ${id}` };
+			}
+			
 			// Delete all objects in batches (DeleteObjectsCommand max 1000)
 			for (let i = 0; i < keysToDelete.length; i += 1000) {
 				const batch = keysToDelete.slice(i, i + 1000);
@@ -194,6 +199,17 @@ export default defineHandler(async (event) => {
 						Objects: batch.map(key => ({ Key: key })),
 					},
 				}));
+			}
+			
+			// Verify deletion
+			const verifyRes = await s3.send(new ListObjectsV2Command({
+				Bucket: BUCKET,
+				Prefix: `${META_PREFIX}${id}/`,
+			}));
+			if (verifyRes.Contents && verifyRes.Contents.length > 0) {
+				console.error("[snapshot] Deletion incomplete - objects remain:", verifyRes.Contents.map(o => o.Key));
+				event.res.status = 500;
+				return { error: "Deletion incomplete - some objects remain" };
 			}
 			
 			return { success: true, message: `Snapshot ${id} deleted (${keysToDelete.length} objects)` };
