@@ -2,7 +2,8 @@
 // Snapshots are stored in an S3-compatible bucket (SeaweedFS) and managed
 // with metadata persisted in S3 (snapshots/{id}/meta.json) so snapshots
 // survive server restarts and can be restored on any unkernel instance.
-import { defineHandler, setResponseStatus } from "nitro";
+import { defineHandler } from "nitro";
+import { setResponseStatus } from "h3";
 import {
 	S3Client,
 	PutObjectCommand,
