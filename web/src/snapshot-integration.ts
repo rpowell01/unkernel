@@ -511,6 +511,22 @@ export async function snapshotRestore(id: string, onProgress?: (step: string) =>
 		console.log("[snapshot] snapshotRestore: no disk data in snapshot bundle");
 	}
 
+	// If we have a disk identity but no disk bytes (OPFS case), write the identity
+	// to IndexedDB so the worker creates/restores the OPFS disk with the same identity.
+	if (diskIdentity && !diskBytes && snap.disks?.[0]) {
+		console.log("[snapshot] snapshotRestore: writing OPFS disk identity to IndexedDB:", diskIdentity);
+		const { store } = dataDiskStore(0, { name: DATA_DISK_NAME, version: DATA_DISK_VERSION });
+		try {
+			// Write meta directly (readwrite transaction) without opening at a specific identity
+			await store.putMeta({ identity: diskIdentity.identity, uid: diskIdentity.uid, gen: diskIdentity.gen });
+			console.log("[snapshot] snapshotRestore: wrote IndexedDB meta identity=", diskIdentity.identity, "gen=", diskIdentity.gen, "uid=", diskIdentity.uid);
+		} catch (e) {
+			console.warn("[snapshot] snapshotRestore: failed to write IndexedDB meta:", e);
+		} finally {
+			await store.close();
+		}
+	}
+
 	console.log("[snapshot] snapshotRestore: returning snap with", snap.disks?.length ?? 0, "disks");
 	return snap;
 }
