@@ -182,11 +182,11 @@ export default defineHandler(async (event) => {
 		}
 		try {
 			// List all objects under the snapshot prefix
-			const listRes = await s3.send(new ListObjectsV2Command({
+			const objectsRes = await s3.send(new ListObjectsV2Command({
 				Bucket: BUCKET,
 				Prefix: `${META_PREFIX}${id}/`,
 			}));
-			const keysToDelete = [...(listRes.Contents || []), ...(listRes.CommonPrefixes || [])].map(obj => obj.Key);
+			const keysToDelete = [...(objectsRes.Contents || []), ...(objectsRes.CommonPrefixes || [])].map(obj => obj.Key);
 			console.log("[snapshot] Objects to delete:", keysToDelete);
 			
 			// Delete all objects including metadata
@@ -196,17 +196,6 @@ export default defineHandler(async (event) => {
 					Delete: {
 						Objects: keysToDelete.map(key => ({ Key: key })),
 					},
-				}));
-			}
-			// Delete snapshot data directory (all objects under snapshots/{id}/)
-			const listRes = await s3.send(new ListObjectsV2Command({
-				Bucket: BUCKET,
-				Prefix: `snapshots/${id}/`,
-			}));
-			for (const obj of listRes.Contents || []) {
-				await s3.send(new DeleteObjectCommand({
-					Bucket: BUCKET,
-					Key: obj.Key!,
 				}));
 			}
 			return { success: true, message: `Snapshot ${id} deleted` };
