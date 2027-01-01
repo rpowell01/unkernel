@@ -17,6 +17,7 @@ import { decodeSnapshot, encodeSnapshot, type KernelSnapshot } from "../../js/co
 import { decodeKwsparse, gzipBlob, gunzipIfNeeded } from "../../js/core/kwsparse.ts";
 import { dataDiskStore, importDataDisk } from "../../js/web/disk.ts";
 import { KW } from "./kw.ts";
+import { isFencedIdentity, unfencedIdentity, DATA_DISK_NAME, DATA_DISK_VERSION } from "../../js/web/disk.ts";
 
 const SNAPSHOT_API = typeof __VITE_SNAPSHOT_API__ !== "undefined" && __VITE_SNAPSHOT_API__ !== "" ? __VITE_SNAPSHOT_API__ : "/api";
 
@@ -27,58 +28,108 @@ export interface SnapshotInfo {
 	size: number;
 }
 
-/** Bundle format: [4 bytes: snapshot length BE][snapshot bytes][4 bytes: disk length BE][disk bytes] */
-function bundleSnapshot(snapBytes: Uint8Array, diskBytes: Uint8Array | null): Uint8Array {
+/** Bundle format: [4 bytes: snapLen][snapBytes][4 bytes: identityLen][identity JSON][4 bytes: diskLen][diskBytes] */
+function bundleSnapshot(snapBytes: Uint8Array, diskBytes: Uint8Array | null, diskIdentity?: { identity: string; gen: number; uid: string } | null): Uint8Array {
 	const snapLen = snapBytes.length;
+	const identityStr = diskIdentity ? JSON.stringify(diskIdentity) : "";
+	const identityBytes = new TextEncoder().encode(identityStr);
+	const identityLen = identityBytes.length;
 	const diskLen = diskBytes ? diskBytes.length : 0;
-	const out = new Uint8Array(4 + snapLen + 4 + diskLen);
+	const out = new Uint8Array(4 + snapLen + 4 + identityLen + 4 + diskLen);
 	let off = 0;
 	out.set(new Uint8Array([(snapLen >>> 24) & 0xff, (snapLen >>> 16) & 0xff, (snapLen >>> 8) & 0xff, snapLen & 0xff]), off);
 	off += 4;
 	out.set(snapBytes, off);
 	off += snapLen;
+	out.set(new Uint8Array([(identityLen >>> 24) & 0xff, (identityLen >>> 16) & 0xff, (identityLen >>> 8) & 0xff, identityLen & 0xff]), off);
+	off += 4;
+	if (identityBytes.length > 0) out.set(identityBytes, off);
+	off += identityLen;
 	out.set(new Uint8Array([(diskLen >>> 24) & 0xff, (diskLen >>> 16) & 0xff, (diskLen >>> 8) & 0xff, diskLen & 0xff]), off);
 	off += 4;
 	if (diskBytes) out.set(diskBytes, off);
-	console.log("[snapshot] bundleSnapshot: snapBytes=", snapLen, "bytes, diskBytes=", diskLen ?? 0, "bytes, total=", out.length, "bytes");
+	console.log("[snapshot] bundleSnapshot: snapBytes=", snapLen, "bytes, identityLen=", identityLen, "bytes, diskBytes=", diskLen ?? 0, "bytes, total=", out.length, "bytes");
 	return out;
 }
 
-function unbundleSnapshot(bundle: Uint8Array): { snapBytes: Uint8Array; diskBytes: Uint8Array | null } {
+function unbundleSnapshot(bundle: Uint8Array): { snapBytes: Uint8Array; diskBytes: Uint8Array | null; diskIdentity?: { identity: string; gen: number; uid: string } | null } {
 	if (bundle.length < 8) throw new Error("Invalid snapshot bundle: too short");
 	let off = 0;
 	const snapLen = (bundle[off]! << 24) | (bundle[off + 1]! << 16) | (bundle[off + 2]! << 8) | bundle[off + 3]!;
 	off += 4;
 	const snapBytes = bundle.slice(off, off + snapLen);
 	off += snapLen;
+	const identityLen = (bundle[off]! << 24) | (bundle[off + 1]! << 16) | (bundle[off + 2]! << 8) | bundle[off + 3]!;
+	off += 4;
+	let diskIdentity: { identity: string; gen: number; uid: string } | null = null;
+	if (identityLen > 0) {
+		const identityText = new TextDecoder().decode(bundle.slice(off, off + identityLen));
+		diskIdentity = JSON.parse(identityText);
+		console.log("[snapshot] unbundleSnapshot: read disk identity:", diskIdentity);
+	}
+	off += identityLen;
 	const diskLen = (bundle[off]! << 24) | (bundle[off + 1]! << 16) | (bundle[off + 2]! << 8) | bundle[off + 3]!;
 	off += 4;
 	let diskBytes: Uint8Array | null = null;
 	if (diskLen > 0) diskBytes = bundle.slice(off, off + diskLen);
-	console.log("[snapshot] unbundleSnapshot: total=", bundle.length, "bytes, snapBytes=", snapLen, "bytes, diskBytes=", diskLen ?? 0, "bytes");
-	return { snapBytes, diskBytes };
+	console.log("[snapshot] unbundleSnapshot: total=", bundle.length, "bytes, snapBytes=", snapLen, "bytes, diskIdentity=", !!diskIdentity, "diskBytes=", diskLen ?? 0, "bytes");
+	return { snapBytes, diskBytes, diskIdentity };
 }
 
-/** Export the current data disk to gzipped kwsparse bytes, or null if none. */
-async function exportDataDiskBytes(vm: any): Promise<Uint8Array | null> {
+/** Read the data disk identity from IndexedDB (works for both IDB and OPFS fenced disks). */
+async function readDataDiskIdentity(): Promise<{ identity: string; gen: number; uid: string } | null> {
+	const { store } = dataDiskStore(0, { name: DATA_DISK_NAME, version: DATA_DISK_VERSION });
+	try {
+		await store.open(store.identity, { onMismatch: "refuse", write: false });
+		const meta = await store.meta();
+		if (meta.identity) {
+			const identity = meta.identity;
+			const gen = meta.gen ?? 0;
+			const uid = meta.uid ?? "";
+			console.log("[snapshot] readDataDiskIdentity: found", identity, "gen=", gen, "uid=", uid, "fenced=", meta.fenced);
+			return { identity, gen, uid };
+		}
+		return null;
+	} catch (e) {
+		console.log("[snapshot] readDataDiskIdentity: failed:", e);
+		return null;
+	} finally {
+		await store.close();
+	}
+}
+
+/** Export the current data disk to gzipped kwsparse bytes, or null if none.
+ *  Also returns the disk identity (uid, gen) for OPFS disks that can't be exported directly. */
+async function exportDataDiskBytes(vm: any): Promise<{ bytes: Uint8Array | null; identity?: { identity: string; gen: number; uid: string } }> {
 	const disk = KW.dataDisk ?? vm.disks?.find((d: any) => d.persistent || d.kind === "data");
 	console.log("[snapshot] exportDataDiskBytes: KW.dataDisk=", !!KW.dataDisk, "vm.disks=", vm.disks?.map((d: any) => ({ kind: d.kind, persistent: d.persistent, size: d.size })));
-	if (!disk || typeof disk.exportParts !== "function") {
-		console.log("[snapshot] exportDataDiskBytes: no exportable data disk found");
-		return null;
+	
+	// If we have a direct disk handle (IndexedDB), export normally
+	if (disk && typeof disk.exportParts === "function") {
+		try {
+			console.log("[snapshot] exportDataDiskBytes: calling disk.exportParts()...");
+			const { parts } = await disk.exportParts();
+			console.log("[snapshot] exportDataDiskBytes: exportParts returned", parts.length, "parts");
+			const blob = await gzipBlob(parts);
+			const result = new Uint8Array(await blob.arrayBuffer());
+			console.log("[snapshot] exportDataDiskBytes: gzipped disk data =", result.length, "bytes");
+			return { bytes: result };
+		} catch (e) {
+			console.warn("Failed to export data disk for snapshot:", e);
+			return { bytes: null };
+		}
 	}
-	try {
-		console.log("[snapshot] exportDataDiskBytes: calling disk.exportParts()...");
-		const { parts } = await disk.exportParts();
-		console.log("[snapshot] exportDataDiskBytes: exportParts returned", parts.length, "parts");
-		const blob = await gzipBlob(parts);
-		const result = new Uint8Array(await blob.arrayBuffer());
-		console.log("[snapshot] exportDataDiskBytes: gzipped disk data =", result.length, "bytes");
-		return result;
-	} catch (e) {
-		console.warn("Failed to export data disk for snapshot:", e);
-		return null;
+	
+	// No direct disk handle (OPFS in worker): try to read identity from IndexedDB fence
+	console.log("[snapshot] exportDataDiskBytes: no direct disk handle, reading identity from IndexedDB fence");
+	const identityInfo = await readDataDiskIdentity();
+	if (identityInfo) {
+		console.log("[snapshot] exportDataDiskBytes: using OPFS disk identity:", identityInfo);
+		return { bytes: null, identity: identityInfo };
 	}
+	
+	console.log("[snapshot] exportDataDiskBytes: no exportable data disk found");
+	return { bytes: null };
 }
 
 /** Import gzipped kwsparse bytes into the data disk store, then fix up
@@ -261,13 +312,16 @@ export async function snapshotCreate(
 
 	// Export the data disk to bundle with the snapshot
 	let diskBytes: Uint8Array | null = null;
+	let diskIdentity: { identity: string; gen: number; uid: string } | null = null;
 	try {
-		diskBytes = await exportDataDiskBytes(vm);
+		const result = await exportDataDiskBytes(vm);
+		diskBytes = result.bytes;
+		diskIdentity = result.identity ?? null;
 	} catch (e) {
 		console.warn("Data disk export failed, snapshot will not include disk data:", e);
 	}
 
-	const bundle = bundleSnapshot(snapshotBytes, diskBytes);
+	const bundle = bundleSnapshot(snapshotBytes, diskBytes, diskIdentity);
 
 	// Get a presigned PUT URL from the server (creates the snapshot entry)
 	const { id } = await snapshotCreateUrl(label);
