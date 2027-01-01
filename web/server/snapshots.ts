@@ -3,7 +3,6 @@
 // with metadata persisted in S3 (snapshots/{id}/meta.json) so snapshots
 // survive server restarts and can be restored on any unkernel instance.
 import { defineHandler } from "nitro";
-import { readBody } from "h3";
 import {
 	S3Client,
 	PutObjectCommand,
@@ -212,7 +211,7 @@ export default defineHandler(async (event) => {
 			const id = parts[2];
 			if (!(await snapshotExists(id))) throw new Error("Snapshot not found");
 
-			const body = await readBody(event);
+			const body = event.body;
 			const totalParts = Number(body.totalParts);
 			if (!totalParts || totalParts < 1) throw new Error("Invalid totalParts");
 
@@ -253,7 +252,7 @@ export default defineHandler(async (event) => {
 			const id = parts[2];
 			if (!(await snapshotExists(id))) throw new Error("Snapshot not found");
 
-			const body = await readBody(event);
+			const body = event.body;
 			const { uploadId, parts: completedParts } = body as { uploadId: string; parts: any[] };
 			if (!uploadId || !completedParts) throw new Error("Missing uploadId or parts");
 
@@ -286,7 +285,7 @@ export default defineHandler(async (event) => {
 			const id = parts[2];
 			if (!(await snapshotExists(id))) throw new Error("Snapshot not found");
 
-			const body = await readBody(event);
+			const body = event.body;
 			const { uploadId } = body as { uploadId: string };
 			if (!uploadId) throw new Error("Missing uploadId");
 
