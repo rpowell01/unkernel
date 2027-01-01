@@ -175,7 +175,10 @@ export async function snapshotCreateUrl(label: string): Promise<{ id: string; ur
 		headers: { "content-type": "application/json" },
 		body: JSON.stringify({ label }),
 	});
-	if (!res.ok) throw new Error(`Snapshot create failed: ${res.status}`);
+	if (!res.ok) {
+		const text = await res.text().catch(() => "");
+		throw new Error(`Snapshot create failed: ${res.status} ${text}`);
+	}
 	// Check response text BEFORE parsing JSON - catch HTML error pages early
 	const text = await res.text().catch(() => "");
 	if (text.startsWith("<!doctype") || text.includes("<html")) {
@@ -189,6 +192,10 @@ export async function snapshotCreateUrl(label: string): Promise<{ id: string; ur
 		data = JSON.parse(text);
 	} catch (e) {
 		throw new Error(`Snapshot create failed: Invalid JSON response from server. Details: ${text.substring(0, 200)}`);
+	}
+	// Validate response has required fields
+	if (!data.id || !data.url) {
+		throw new Error(`Snapshot create failed: Server response missing id or url: ${JSON.stringify(data)}`);
 	}
 	return data;
 }
