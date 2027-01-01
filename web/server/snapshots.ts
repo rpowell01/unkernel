@@ -147,7 +147,9 @@ export default defineHandler(async (event) => {
 	// GET /api/snapshots — list all snapshots (metadata read from S3)
 	if (method === "GET" && path === "/api/snapshots") {
 		try {
+			console.log("[snapshot] GET /api/snapshots - listing snapshots");
 			const { snapshots, debug } = await listSnapshotsFromS3();
+			console.log("[snapshot] List returning", snapshots.length, "snapshots:", snapshots.map(s => ({ id: s.id, label: s.label })));
 			return { snapshots, debug };
 		} catch (e: any) {
 			event.res.status = 500;
@@ -160,9 +162,11 @@ export default defineHandler(async (event) => {
 		try {
 			const id = crypto.randomUUID();
 			const label = event.body?.label || `snapshot-${Date.now()}`;
+			console.log("[snapshot] POST /api/snapshots - creating snapshot with label:", label, "body:", event.body);
 
 			// Persist metadata in S3 so it survives server restarts.
 			await writeSnapshotMeta(id, label);
+			console.log("[snapshot] POST /api/snapshots - saved meta for id:", id, "label:", label);
 
 			const putCommand = new PutObjectCommand({
 				Bucket: BUCKET,
