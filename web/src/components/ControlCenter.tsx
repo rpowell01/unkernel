@@ -466,7 +466,7 @@ function SnapshotSettings({ onClose }: { onClose: () => void }) {
 						{snapshots.map((cp) => (
 							<li key={cp.id} className="flex items-center gap-2 px-1 py-1 text-xs border rounded bg-white/90 cursor-pointer hover:bg-ink/5"
 								title={cp.label} onClick={() => setRestoreId(cp.id)}>
-								<span className="w-[56px] truncuncate">{cp.label}</span>
+								<span className="min-w-[80px] truncate">{cp.label}</span>
 								<input type="text" value={cp.id} readOnly className="flex-1 text-xs border-none bg-transparent" onClick={(e) => (e.target as HTMLInputElement).select()} />
 							</li>
 						))}
