@@ -162,10 +162,26 @@ export async function snapshotList(): Promise<SnapshotInfo[]> {
 
 /** Delete a snapshot from S3 storage by ID. */
 export async function snapshotDelete(id: string): Promise<void> {
+	console.log("[snapshot] Frontend: DELETE request for id:", id);
 	const res = await fetchSnapshot(`${SNAPSHOT_API}/snapshots/${id}`, {
 		method: "DELETE",
 	});
-	if (!res.ok) throw new Error(`Snapshot delete failed: ${res.status}`);
+	console.log("[snapshot] Frontend: DELETE response status:", res.status, res.ok);
+	const text = await res.text().catch(() => "");
+	console.log("[snapshot] Frontend: DELETE response body:", text);
+	if (!res.ok) {
+		throw new Error(`Snapshot delete failed: ${res.status} - ${text}`);
+	}
+	let data;
+	try {
+		data = JSON.parse(text);
+	} catch {
+		throw new Error(`Snapshot delete failed: Invalid response - ${text}`);
+	}
+	console.log("[snapshot] Frontend: DELETE parsed response:", data);
+	if (!data.success) {
+		throw new Error(`Snapshot delete failed: ${data.error || data.message}`);
+	}
 }
 
 /** Get a presigned PUT URL for uploading a new snapshot. Returns { id, url }. */

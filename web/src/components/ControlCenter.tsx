@@ -370,12 +370,16 @@ function SnapshotSettings({ onClose }: { onClose: () => void }) {
 
 	const doDeleteSnapshot = async (id: string) => {
 		if (!vm) return;
+		console.log("[snapshot] ControlCenter: Starting delete for id:", id);
 		try {
+			console.log("[snapshot] ControlCenter: Calling snapshotDelete");
 			await snapshotDelete(id);
+			console.log("[snapshot] ControlCenter: snapshotDelete succeeded, refreshing list");
 			await listSnapshots();
+			console.log("[snapshot] ControlCenter: List refreshed after delete");
 			setStatus("Snapshot deleted");
 		} catch (e: any) {
-			console.error("[snapshot] doDeleteSnapshot: failed:", e);
+			console.error("[snapshot] ControlCenter: doDeleteSnapshot FAILED:", e);
 			const msg = e?.message || "Delete failed";
 			setError(msg);
 		}
