@@ -214,8 +214,10 @@ function SnapshotSettings({ onClose }: { onClose: () => void }) {
 	const [restoreId, setRestoreId] = useState("");
 	const [configLoading, setConfigLoading] = useState(false);
 	const [snapshotProgress, setSnapshotProgress] = useState<{ loaded: number; total: number } | null>(null);
+	const [restoreProgress, setRestoreProgress] = useState<{ step: string; error?: string; done?: boolean } | null>(null);
 	const vm = KW.snapshotVm;
 	const setVm = (v: any) => { KW.snapshotVm = v; };
+	const restoring = !!restoreProgress && !restoreProgress.done && !restoreProgress.error;
 
 	const loadConfig = async () => {
 		setConfigLoading(true);
@@ -241,10 +243,14 @@ function SnapshotSettings({ onClose }: { onClose: () => void }) {
 
 	useEffect(() => {
 		void loadConfig();
+		// Auto-init the snapshot machine when the dialog opens if it isn't already running.
+		if (!KW.snapshotVm) void init();
 	}, []);
 
+	const initBusy = useRef(false);
 	const init = async () => {
-		if (vm) return;
+		if (vm || initBusy.current) return;
+		initBusy.current = true;
 		try {
 			setStatus("Initializing…");
 			const platform = webPlatform(kernelUrl);
@@ -255,14 +261,17 @@ function SnapshotSettings({ onClose }: { onClose: () => void }) {
 				disks: [{ kind: "data", template: "bundled", mode: "persistent" }],
 			});
 			// Expose the VM on KW so snapshot create/restore can find it.
+			// KW.vm is the page's own machine (boot.ts): only fill it when absent.
 			// KW.dataDisk is set by boot.ts's attachDataDisk(); don't override it here.
-			KW.vm = kernel;
+			if (!KW.vm) KW.vm = kernel;
 			setVm(kernel);
 			setStatus("Connected");
 			await listSnapshots();
 		} catch (e: any) {
 			setError(e?.message || "Init failed");
 			setStatus(null);
+		} finally {
+			initBusy.current = false;
 		}
 	};
 
@@ -303,11 +312,14 @@ function SnapshotSettings({ onClose }: { onClose: () => void }) {
 
 	const doRestore = async () => {
 		if (!restoreId) return;
+		setError(null);
+		setRestoreProgress({ step: "Starting restore…" });
 		try {
 			setStatus("Restoring…");
 			console.log("[snapshot] doRestore: starting restore of id=", restoreId);
 			// Detach the current data disk so it can be replaced by the snapshot's disk data.
 			if (vm) {
+				setRestoreProgress({ step: "Detaching the current data disk…" });
 				console.log("[snapshot] doRestore: detaching current data disk, KW.dataDisk=", !!KW.dataDisk);
 				try {
 					await detachDataDisk(KW.dataDisk ?? null);
@@ -318,7 +330,10 @@ function SnapshotSettings({ onClose }: { onClose: () => void }) {
 				console.log("[snapshot] doRestore: data disk detached, KW.dataDisk set to null");
 			}
 			console.log("[snapshot] doRestore: calling snapshotRestore...");
-			const snap = await snapshotRestore(restoreId);
+			const snap = await snapshotRestore(restoreId, (step) => {
+				console.log("[snapshot] doRestore: progress:", step);
+				setRestoreProgress({ step });
+			});
 			console.log("[snapshot] doRestore: snapshotRestore returned, snap.disks=", snap.disks?.length ?? 0, "disks");
 			for (const d of snap.disks ?? []) {
 				console.log("[snapshot] doRestore: disk[", d.name, "]: identity=", d.identity, "gen=", d.gen);
@@ -327,6 +342,7 @@ function SnapshotSettings({ onClose }: { onClose: () => void }) {
 			// and fixed up its gen/uid to match, so snapshotDiskMismatch() will pass.
 			const hasDataDisk = (snap.disks?.length ?? 0) > 0;
 			console.log("[snapshot] doRestore: hasDataDisk=", hasDataDisk);
+			setRestoreProgress({ step: "Starting the restored machine…" });
 			const platform = webPlatform(kernelUrl);
 			const kernel = await createKernelOn(platform, {
 				cpus: 1,
@@ -339,9 +355,15 @@ function SnapshotSettings({ onClose }: { onClose: () => void }) {
 			setVm(kernel);
 			setStatus("Restored from snapshot");
 			await listSnapshots();
+			// Reboot the page so the page's own machine boots from the restored data disk.
+			setRestoreProgress({ step: "Restore complete — rebooting to activate the restored disk…", done: true });
+			setStatus("Restore complete — rebooting…");
+			setTimeout(() => { KW.ui?.reboot(); }, 1500);
 		} catch (e: any) {
 			console.error("[snapshot] doRestore: failed:", e);
-			setError(e?.message || "Restore failed");
+			const msg = e?.message || "Restore failed";
+			setError(msg);
+			setRestoreProgress({ step: "Restore failed", error: msg });
 			setStatus(null);
 		}
 	};
@@ -411,6 +433,30 @@ function SnapshotSettings({ onClose }: { onClose: () => void }) {
 					</div>
 				</div>
 			)}
+			{restoreProgress && (
+				<div className="px-3 py-2" aria-live="polite">
+					<div className="flex items-center gap-1.5">
+						{restoreProgress.error ? (
+							<>
+								<span className="text-[11px]" style={{ color: "var(--color-err)" }}>✕</span>
+								<span className="text-[11px]" style={{ color: "var(--color-err)" }}>
+									{restoreProgress.step}: {restoreProgress.error}
+								</span>
+							</>
+						) : restoreProgress.done ? (
+							<>
+								<span className="text-[11px]" style={{ color: "var(--color-ok)" }}>✓</span>
+								<span className="text-[11px]" style={{ color: "var(--color-ok)" }}>{restoreProgress.step}</span>
+							</>
+						) : (
+							<>
+								<span className="inline-block size-3 flex-none animate-spin rounded-full border-2 border-ink/20 border-t-ink" aria-hidden="true" />
+								<span className="text-[11px] text-faint">{restoreProgress.step}</span>
+							</>
+						)}
+					</div>
+				</div>
+			)}
 			<div className="px-3 pt-2 border-t border-ink/10">
 				<h3 className="text-xs font-semibold mb-1">Snapshots</h3>
 				<SnapshotActionBtn label="Create snapshot" onClick={doSnapshot} disabled={!vm} title="Park the guest and save its full state (CPU, memory, devices)" />
@@ -436,7 +482,7 @@ function SnapshotSettings({ onClose }: { onClose: () => void }) {
 				<h3 className="text-xs font-semibold mb-1">Restore from snapshot</h3>
 				<input type="text" value={restoreId} onChange={(e) => setRestoreId(e.target.value)}
 					placeholder="snapshot-id" className="w-full text-xs border rounded px-1 py-1" />
-				<SnapshotActionBtn label="Restore" onClick={doRestore} disabled={!restoreId} />
+				<SnapshotActionBtn label="Restore" onClick={doRestore} disabled={!restoreId || restoring} />
 			</div>
 			<div className="px-3 pt-2 border-t border-ink/10">
 				<h3 className="text-xs font-semibold mb-1">Reset data disk</h3>

@@ -371,15 +371,19 @@ export async function snapshotCreate(
 
 /** Download a snapshot bundle from S3, import the data disk if present,
  *  fix up the data disk store's metadata to match the snapshot, and return
- *  the decoded KernelSnapshot with its disk entries intact. */
-export async function snapshotRestore(id: string): Promise<KernelSnapshot> {
+ *  the decoded KernelSnapshot with its disk entries intact.
+ *  @param onProgress - optional step description callback ("Requesting download…", etc.) */
+export async function snapshotRestore(id: string, onProgress?: (step: string) => void): Promise<KernelSnapshot> {
 	console.log("[snapshot] snapshotRestore: starting, id=", id);
+	onProgress?.("Requesting snapshot download URL…");
 	const getUrl = await snapshotGetUrl(id);
 	console.log("[snapshot] snapshotRestore: got presigned GET URL");
+	onProgress?.("Downloading snapshot bundle…");
 	const res = await fetch(getUrl, { cache: "no-store" });
 	if (!res.ok) throw new Error(`Snapshot download failed: ${res.status}`);
 	const bundle = new Uint8Array(await res.arrayBuffer());
 	console.log("[snapshot] snapshotRestore: downloaded bundle =", bundle.length, "bytes");
+	onProgress?.(`Decoding snapshot (${(bundle.length / 1048576).toFixed(1)} MiB)…`);
 	const { snapBytes, diskBytes } = unbundleSnapshot(bundle);
 
 	// Decode the snapshot first so we can read its disk metadata.
@@ -398,19 +402,25 @@ export async function snapshotRestore(id: string): Promise<KernelSnapshot> {
 		const expectedUid = uidMatch ? uidMatch[1]! : null;
 		const expectedGen = typeof disk0.gen === "number" ? disk0.gen : null;
 		console.log("[snapshot] snapshotRestore: importing data disk, expectedGen=", expectedGen, "expectedUid=", expectedUid);
+		onProgress?.("Importing the data disk into browser storage…");
 		try {
 			await importDataDiskBytes(diskBytes, expectedGen, expectedUid);
 			console.log("[snapshot] snapshotRestore: data disk import completed");
+			onProgress?.("Data disk imported");
 		} catch (e) {
 			console.warn("Data disk import failed:", e);
+			onProgress?.(`Data disk import failed: ${(e as Error)?.message ?? e}`);
 		}
 	} else if (diskBytes) {
 		console.log("[snapshot] snapshotRestore: importing data disk without snapshot metadata");
+		onProgress?.("Importing the data disk into browser storage…");
 		try {
 			await importDataDiskBytes(diskBytes, null, null);
 			console.log("[snapshot] snapshotRestore: data disk import completed");
+			onProgress?.("Data disk imported");
 		} catch (e) {
 			console.warn("Data disk import failed:", e);
+			onProgress?.(`Data disk import failed: ${(e as Error)?.message ?? e}`);
 		}
 	} else {
 		console.log("[snapshot] snapshotRestore: no disk data in snapshot bundle");
