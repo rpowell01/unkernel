@@ -268,10 +268,13 @@ function SnapshotSettings({ onClose }: { onClose: () => void }) {
 
 	const listSnapshots = async () => {
 		try {
+			console.log("[snapshot] listSnapshots: calling snapshotList()");
 			const list = await snapshotList();
+			console.log("[snapshot] listSnapshots: received", list.length, "snapshots:", list);
 			setSnapshots(list);
 			setStatus(`Found ${list.length} snapshot(s)`);
 		} catch (e: any) {
+			console.error("[snapshot] listSnapshots: failed:", e);
 			// Server may not have snapshot endpoint yet
 			setSnapshots([]);
 		}
