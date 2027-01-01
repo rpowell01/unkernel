@@ -90,15 +90,19 @@ async function listSnapshotsFromS3(): Promise<Array<{ id: string; label: string;
 		Prefix: META_PREFIX,
 		Delimiter: "/",
 	}));
-	console.log("[snapshot] listSnapshotsFromS3 - S3 response:", JSON.stringify(res, null, 2));
+	console.log("[snapshot] listSnapshotsFromS3 - S3 response keys:", JSON.stringify(res.Keys ?? [], null, 2));
+	console.log("[snapshot] listSnapshotsFromS3 - S3 response CommonPrefixes:", JSON.stringify(res.CommonPrefixes ?? [], null, 2));
 	const prefixes = res.CommonPrefixes ?? [];
 	console.log("[snapshot] listSnapshotsFromS3 - CommonPrefixes count:", prefixes.length);
+	console.log("[snapshot] listSnapshotsFromS3 - CommonPrefixes:", JSON.stringify(prefixes));
 	const snapshots: Array<{ id: string; label: string; createdAt: string }> = [];
 	for (const prefix of prefixes) {
 		const key = prefix.Prefix!;
 		const id = key.replace(META_PREFIX, "").replace(/\/$/, "");
+		console.log("[snapshot] listSnapshotsFromS3 - processing id:", id);
 		const meta = await readSnapshotMeta(id);
 		if (meta) snapshots.push(meta);
+		else console.log("[snapshot] listSnapshotsFromS3 - no meta for id:", id);
 	}
 	return snapshots;
 }
