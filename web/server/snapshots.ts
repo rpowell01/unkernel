@@ -3,7 +3,6 @@
 // with metadata persisted in S3 (snapshots/{id}/meta.json) so snapshots
 // survive server restarts and can be restored on any unkernel instance.
 import { defineHandler } from "nitro";
-import { setResponseStatus } from "h3";
 import {
 	S3Client,
 	PutObjectCommand,
@@ -148,7 +147,7 @@ export default defineHandler(async (event) => {
 			const { snapshots, debug } = await listSnapshotsFromS3();
 			return { snapshots, debug };
 		} catch (e: any) {
-			setResponseStatus(event, 500);
+			event.res.status = 500;
 			return { error: e.message || "Snapshot list failed", debug: { error: e.message } };
 		}
 	}
@@ -171,7 +170,7 @@ export default defineHandler(async (event) => {
 
 			return { id, url: putUrl };
 		} catch (e: any) {
-			setResponseStatus(event, 500);
+			event.res.status = 500;
 			return { error: e.message || "Snapshot create failed" };
 		}
 	}
@@ -181,7 +180,7 @@ export default defineHandler(async (event) => {
 		const id = path.split("/")[3];
 		console.log("[snapshot] DELETE request for id:", id);
 		if (!id) {
-			setResponseStatus(event, 400);
+			event.res.status = 400;
 			return { error: "Snapshot ID required" };
 		}
 		try {
@@ -218,7 +217,7 @@ export default defineHandler(async (event) => {
 			return { success: true, message: `Snapshot ${id} deleted (${keysToDelete.length} objects)` };
 		} catch (e: any) {
 			console.error("[snapshot] Delete failed:", e);
-			setResponseStatus(event, 500);
+			event.res.status = 500;
 			return { error: e.message || "Snapshot delete failed" };
 		}
 	}
@@ -259,7 +258,7 @@ export default defineHandler(async (event) => {
 
 			return { uploadId: UploadId, partUrls };
 		} catch (e: any) {
-			setResponseStatus(event, 500);
+			event.res.status = 500;
 			return { error: e.message || "Snapshot multipart init failed" };
 		}
 	}
@@ -292,7 +291,7 @@ export default defineHandler(async (event) => {
 
 			return { success: true };
 		} catch (e: any) {
-			setResponseStatus(event, 500);
+			event.res.status = 500;
 			return { error: e.message || "Snapshot multipart complete failed" };
 		}
 	}
@@ -321,7 +320,7 @@ export default defineHandler(async (event) => {
 
 			return { success: true };
 		} catch (e: any) {
-			setResponseStatus(event, 500);
+			event.res.status = 500;
 			return { error: e.message || "Snapshot multipart abort failed" };
 		}
 	}
@@ -351,7 +350,7 @@ export default defineHandler(async (event) => {
 
 			return { url: getUrl };
 		} catch (e: any) {
-			setResponseStatus(event, 500);
+			event.res.status = 500;
 			return { error: e.message || "Snapshot URL failed" };
 		}
 	}
