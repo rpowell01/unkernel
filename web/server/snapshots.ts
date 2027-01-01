@@ -181,25 +181,39 @@ export default defineHandler(async (event) => {
 			return { error: "Snapshot ID required", status: 400 };
 		}
 		try {
-			// List all objects under the snapshot prefix
-			const objectsRes = await s3.send(new ListObjectsV2Command({
-				Bucket: BUCKET,
-				Prefix: `${META_PREFIX}${id}/`,
-			}));
-			const keysToDelete = [...(objectsRes.Contents || []), ...(objectsRes.CommonPrefixes || [])].map(obj => obj.Key);
+			// List ALL objects under the snapshot prefix (handle pagination)
+			const keysToDelete: string[] = [];
+			let continuationToken: string | undefined;
+			do {
+				const listRes = await s3.send(new ListObjectsV2Command({
+					Bucket: BUCKET,
+					Prefix: `${META_PREFIX}${id}/`,
+					ContinuationToken: continuationToken,
+				}));
+				if (listRes.Contents) {
+					for (const obj of listRes.Contents) {
+						if (obj.Key) keysToDelete.push(obj.Key);
+					}
+				}
+				continuationToken = listRes.NextContinuationToken;
+			} while (continuationToken);
+			
 			console.log("[snapshot] Objects to delete:", keysToDelete);
 			
-			// Delete all objects including metadata
-			if (keysToDelete.length > 0) {
+			// Delete all objects in batches (DeleteObjectsCommand max 1000)
+			for (let i = 0; i < keysToDelete.length; i += 1000) {
+				const batch = keysToDelete.slice(i, i + 1000);
 				await s3.send(new DeleteObjectsCommand({
 					Bucket: BUCKET,
 					Delete: {
-						Objects: keysToDelete.map(key => ({ Key: key })),
+						Objects: batch.map(key => ({ Key: key })),
 					},
 				}));
 			}
-			return { success: true, message: `Snapshot ${id} deleted` };
+			
+			return { success: true, message: `Snapshot ${id} deleted (${keysToDelete.length} objects)` };
 		} catch (e: any) {
+			console.error("[snapshot] Delete failed:", e);
 			return { error: e.message || "Snapshot delete failed", status: 500 };
 		}
 	}
