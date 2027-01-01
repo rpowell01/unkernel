@@ -138,7 +138,7 @@ export default defineHandler(async (event) => {
 	if (method === "POST" && path === "/api/snapshots") {
 		try {
 			const id = crypto.randomUUID();
-			const label = req.body?.label || `snapshot-${Date.now()}`;
+			const label = event.body?.label || `snapshot-${Date.now()}`;
 
 			// Persist metadata in S3 so it survives server restarts.
 			await writeSnapshotMeta(id, label);
