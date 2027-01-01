@@ -3,6 +3,7 @@
 // with metadata persisted in S3 (snapshots/{id}/meta.json) so snapshots
 // survive server restarts and can be restored on any unkernel instance.
 import { defineHandler } from "nitro";
+import { readBody } from "h3";
 import {
 	S3Client,
 	PutObjectCommand,
@@ -41,25 +42,7 @@ const multipartUploads = new Map<
 	{ uploadId: string; totalParts: number; completedParts: number }
 >();
 
-async function readBody(event: any): Promise<Record<string, unknown>> {
-	return new Promise((resolve, reject) => {
-		const chunks: Buffer[] = [];
-		const req = event.node?.req || event.req;
-		if (!req) {
-			reject(new Error("No request object available"));
-			return;
-		}
-		req.on("data", (chunk: Buffer) => chunks.push(chunk));
-		req.on("end", () => {
-			try {
-				resolve(JSON.parse(Buffer.concat(chunks).toString()));
-			} catch (e) {
-				reject(e);
-			}
-		});
-		req.on("error", reject);
-	});
-}
+// Use h3's readBody for proper body parsing
 
 /** Read snapshot metadata from S3 (snapshots/{id}/meta.json). */
 async function readSnapshotMeta(id: string): Promise<{ id: string; label: string; createdAt: string } | null> {
