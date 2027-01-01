@@ -3,6 +3,27 @@
 // with metadata persisted in S3 (snapshots/{id}/meta.json) so snapshots
 // survive server restarts and can be restored on any unkernel instance.
 import { defineHandler } from "nitro";
+
+async function parseBody(event: any): Promise<Record<string, unknown>> {
+	return new Promise((resolve, reject) => {
+		const chunks: Uint8Array[] = [];
+		const req = event.node?.req || event.req;
+		if (!req) {
+			reject(new Error("No request object available"));
+			return;
+		}
+		req.on("data", (chunk: Uint8Array) => chunks.push(chunk));
+		req.on("end", () => {
+			try {
+				const text = Buffer.concat(chunks).toString();
+				resolve(text ? JSON.parse(text) : {});
+			} catch (e) {
+				reject(e);
+			}
+		});
+		req.on("error", reject);
+	});
+}
 import {
 	S3Client,
 	PutObjectCommand,
@@ -227,7 +248,7 @@ export default defineHandler(async (event) => {
 			const id = parts[2];
 			if (!(await snapshotExists(id))) throw new Error("Snapshot not found");
 
-			const body = event.body;
+			const body = await parseBody(event);
 			const totalParts = Number(body.totalParts);
 			if (!totalParts || totalParts < 1) throw new Error("Invalid totalParts");
 
@@ -268,7 +289,7 @@ export default defineHandler(async (event) => {
 			const id = parts[2];
 			if (!(await snapshotExists(id))) throw new Error("Snapshot not found");
 
-			const body = event.body;
+			const body = await parseBody(event);
 			const { uploadId, parts: completedParts } = body as { uploadId: string; parts: any[] };
 			if (!uploadId || !completedParts) throw new Error("Missing uploadId or parts");
 
@@ -301,7 +322,7 @@ export default defineHandler(async (event) => {
 			const id = parts[2];
 			if (!(await snapshotExists(id))) throw new Error("Snapshot not found");
 
-			const body = event.body;
+			const body = await parseBody(event);
 			const { uploadId } = body as { uploadId: string };
 			if (!uploadId) throw new Error("Missing uploadId");
 
