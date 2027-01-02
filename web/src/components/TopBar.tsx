@@ -239,9 +239,11 @@ export function SnapshotButton({ placement = "top" }: { placement?: "top" | "bot
 			const { snap } = await snapshotRestore(restoreId);
 			const platform = webPlatform(kernelUrl, kernelSmpUrl);
 			const isSmp = (snap.cpus ?? 1) > 1;
+			const distroUrl = snap.disks?.[0]?.name;
 			const kernel = await createKernelOn(platform, {
 				cpus: snap.cpus ?? 1,
 				memoryMiB: 512,
+				distro: distroUrl,
 				restore: snap,
 				worker: isSmp,
 			});
