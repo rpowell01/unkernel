@@ -21,6 +21,8 @@ const s3 = new S3Client({
 		secretAccessKey: process.env.SNAPSHOT_S3_SECRET_KEY ?? "",
 	},
 	forcePathStyle: true,
+	requestChecksumCalculation: "NEVER",
+	responseChecksumValidation: "NEVER",
 });
 
 const BUCKET = process.env.SNAPSHOT_S3_BUCKET ?? "snapshots";
