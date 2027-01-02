@@ -361,6 +361,7 @@ export async function snapshotCreate(
 	console.log("[snapshot] snapshotCreate: encodeSnapshot produced", snapshotBytes.length, "bytes");
 
 	// Export the data disk to bundle with the snapshot
+	const exportStart = performance.now();
 	let diskBytes: Uint8Array | null = null;
 	let diskIdentity: { identity: string; gen: number; uid: string } | null = null;
 	try {
@@ -370,19 +371,26 @@ export async function snapshotCreate(
 	} catch (e) {
 		console.warn("Data disk export failed, snapshot will not include disk data:", e);
 	}
+	const exportMs = Math.round(performance.now() - exportStart);
+	console.log("[snapshot] snapshotCreate: data disk export in", exportMs, "ms, diskBytes=", diskBytes?.length ?? 0, "bytes");
 
+	const bundleStart = performance.now();
 	const bundle = bundleSnapshot(snapshotBytes, diskBytes, diskIdentity);
+	const bundleMs = Math.round(performance.now() - bundleStart);
+	console.log("[snapshot] snapshotCreate: bundleSnapshot in", bundleMs, "ms, snapBytes=", snapshotBytes.length, "diskBytes=", diskBytes?.length ?? 0, "total=", bundle.length, "bytes");
 
 	// Get a presigned PUT URL from the server (creates the snapshot entry)
 	const { id } = await snapshotCreateUrl(label);
 	console.log("[snapshot] snapshotCreate: got presigned PUT URL, id=", id);
 
 	// Initiate multipart upload for chunked transfer
+	const initStart = performance.now();
 	const initRes = await fetch(`${SNAPSHOT_API}/snapshots/${id}/multipart/init`, {
 		method: "POST",
 		headers: { "content-type": "application/json" },
 		body: JSON.stringify({ totalParts: Math.ceil(bundle.length / (5 * 1024 * 1024)) }),
 	});
+	const initMs = Math.round(performance.now() - initStart);
 	// Check response text BEFORE parsing JSON - catch HTML error pages early
 	const initText = await initRes.text().catch(() => "");
 	if (!initRes.ok || (initText.startsWith("<!doctype") || initText.includes("<html"))) {
@@ -397,7 +405,7 @@ export async function snapshotCreate(
 	} catch (e) {
 		throw new Error(`Snapshot multipart init failed: Invalid JSON response from server. Details: ${initText.substring(0, 200)}`);
 	}
-	console.log("[snapshot] snapshotCreate: multipart init, uploadId=", initData.uploadId, "parts=", initData.partUrls.length);
+	console.log("[snapshot] snapshotCreate: multipart init in", initMs, "ms, uploadId=", initData.uploadId, "parts=", initData.partUrls.length, "bundle=", bundle.length, "bytes");
 
 	// Upload parts with configurable parallelism
 	const CHUNK_SIZE = 5 * 1024 * 1024; // 5MB per part
@@ -408,6 +416,8 @@ export async function snapshotCreate(
 	// Track actual bytes uploaded per part so progress stays monotonic
 	// with parallel uploads (parts complete out of order).
 	const partBytesLoaded: number[] = new Array(totalParts).fill(0);
+	// Track per-part start times for duration/throughput logging.
+	const partStartTimes: number[] = new Array(totalParts).fill(0);
 
 	const reportProgress = () => {
 		if (!onProgress) return;
@@ -427,6 +437,8 @@ export async function snapshotCreate(
 		const partNumber = i + 1;
 		const partUrl = initData.partUrls[i];
 
+		partStartTimes[i] = performance.now();
+
 		console.log("[snapshot] snapshotCreate: uploading part", partNumber, "/", totalParts, "size=", chunk.length, "bytes", "retry=", retryCount);
 
 		await new Promise<void>((resolve, reject) => {
@@ -442,6 +454,7 @@ export async function snapshotCreate(
 			};
 
 			xhr.onload = () => {
+				const elapsedMs = Math.round(performance.now() - partStartTimes[i]);
 				if (xhr.status >= 200 && xhr.status < 300) {
 					const etag = xhr.getResponseHeader("ETag")?.trim();
 					if (!etag) {
@@ -453,15 +466,25 @@ export async function snapshotCreate(
 					reportProgress();
 					// S3 expects ETag WITH quotes in CompleteMultipartUpload
 					completedParts.push({ partNumber, etag });
-					console.log("[snapshot] snapshotCreate: part", partNumber, "uploaded, etag=", etag);
+					const mbps = ((chunk.byteLength / 1048576) / (elapsedMs / 1000)).toFixed(2);
+					console.log("[snapshot] snapshotCreate: part", partNumber, "uploaded in", elapsedMs, "ms, etag=", etag, "throughput=", mbps, "MiB/s");
 					resolve();
 				} else {
+					console.warn("[snapshot] snapshotCreate: part", partNumber, "upload failed after", elapsedMs, "ms: HTTP", xhr.status);
 					reject(new Error(`Part ${partNumber} upload failed: ${xhr.status}`));
 				}
 			};
 
-			xhr.onerror = () => reject(new Error(`Part ${partNumber} upload network error`));
-			xhr.ontimeout = () => reject(new Error(`Part ${partNumber} upload timeout`));
+			xhr.onerror = () => {
+				const elapsedMs = Math.round(performance.now() - partStartTimes[i]);
+				console.warn("[snapshot] snapshotCreate: part", partNumber, "network error after", elapsedMs, "ms");
+				reject(new Error(`Part ${partNumber} upload network error`));
+			};
+			xhr.ontimeout = () => {
+				const elapsedMs = Math.round(performance.now() - partStartTimes[i]);
+				console.warn("[snapshot] snapshotCreate: part", partNumber, "timeout after", elapsedMs, "ms");
+				reject(new Error(`Part ${partNumber} upload timeout`));
+			};
 			xhr.timeout = 300000; // 5 minutes per part
 
 			// Convert Uint8Array to Blob for reliable S3 PUT upload
@@ -480,7 +503,8 @@ export async function snapshotCreate(
 				return;
 			} catch (e: any) {
 				lastError = e;
-				console.warn(`[snapshot] snapshotCreate: part ${i + 1} attempt ${attempt + 1} failed:`, e.message);
+				const elapsedMs = Math.round(performance.now() - partStartTimes[i]);
+				console.warn(`[snapshot] snapshotCreate: part ${i + 1} attempt ${attempt + 1} failed after ${elapsedMs} ms:`, e.message);
 				if (attempt < MAX_RETRIES) {
 					// Brief delay before retry
 					await new Promise(resolve => setTimeout(resolve, 1000 * (attempt + 1)));
@@ -512,16 +536,22 @@ export async function snapshotCreate(
 	};
 
 	console.log("[snapshot] snapshotCreate: starting parallel upload with", parallel, "streams");
+	const uploadStart = performance.now();
 	await processQueue();
+	const uploadMs = Math.round(performance.now() - uploadStart);
+	const avgMbps = ((bundle.length / 1048576) / (uploadMs / 1000)).toFixed(2);
+	console.log("[snapshot] snapshotCreate: all parts uploaded in", uploadMs, "ms, avg=", avgMbps, "MiB/s");
 
 	const { uploadId } = initData;
 
 	// Complete multipart upload
+	const completeStart = performance.now();
 	const completeRes = await fetch(`${SNAPSHOT_API}/snapshots/${id}/multipart/complete`, {
 		method: "POST",
 		headers: { "content-type": "application/json" },
 		body: JSON.stringify({ uploadId, parts: completedParts }),
 	});
+	const completeMs = Math.round(performance.now() - completeStart);
 	if (!completeRes.ok) {
 		const body = await completeRes.text().catch(() => "");
 		// Try to abort the multipart upload on failure
@@ -535,9 +565,8 @@ export async function snapshotCreate(
 		throw new Error(`Snapshot multipart complete failed: ${completeRes.status} ${body}`);
 	}
 
-	console.log("[snapshot] snapshotCreate: multipart upload complete, status=", completeRes.status);
+	console.log("[snapshot] snapshotCreate: multipart upload complete, status=", completeRes.status, "in", completeMs, "ms");
 	onProgress?.(bundle.length, bundle.length);
-
 	return { id, label, createdAt: new Date().toISOString(), size: bundle.length };
 }
 
