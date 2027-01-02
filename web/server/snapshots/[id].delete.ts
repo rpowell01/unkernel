@@ -1,5 +1,5 @@
 // /api/snapshots/:id — delete a snapshot from S3
-// Uses Nitro's file-based routing: server/api/snapshots/[id].delete.ts
+// Nitro file-based routing: server/snapshots/[id].delete.ts
 // handles DELETE /api/snapshots/:id
 import { defineEventHandler } from "h3";
 import {
