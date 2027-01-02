@@ -113,14 +113,14 @@ export interface PopoverProps {
  * The popover itself: placement, closing, the keys; `children` gets pick(), which closes it and runs the item.
  * Opened from the keyboard, its `[data-autofocus]` button (else its first) takes the focus. Also the applets' panels (applets/Applet.tsx).
  */
-export function BarPopover({ id, label, width, anchorId, kb, inside, onClose, children }: PopoverProps & {
-	id: string; label: string; width: number; children: (pick: (it: MenuItem) => void) => ReactNode;
+export function BarPopover({ id, label, width, anchorId, kb, inside, onClose, active = true, children }: PopoverProps & {
+	id: string; label: string; width: number; active?: boolean; children: (pick: (it: MenuItem) => void) => ReactNode;
 }) {
 	const box = useRef<HTMLDivElement>(null);
 	const close = useRef(onClose);
 	close.current = onClose;
 	const [, relayout] = useReducer((n: number) => n + 1, 0);
-	useOutsidePress((t) => !!box.current?.contains(t as Node) || inside(t), () => close.current("away"));
+	useOutsidePress((t) => !!box.current?.contains(t as Node) || inside(t), () => close.current("away"), active);
 	const buttons = () => [...(box.current?.querySelectorAll<HTMLButtonElement>("button:not(:disabled)") ?? [])];
 	// Opened (or kept, after a hover opened it) from the keyboard: its first button takes the focus.
 	useEffect(() => { if (kb) (box.current?.querySelector<HTMLButtonElement>("button[data-autofocus]:not(:disabled)") ?? buttons()[0])?.focus({ preventScroll: true }); }, [kb]);
@@ -204,7 +204,7 @@ function SnapshotActionBtn({ label, onClick, disabled, className = "", title }: 
  *  Uses unkernel's native vm.snapshot() API to capture and restore guest state.
  *  Snapshots are stored in S3-compatible storage via presigned URLs.
  */
-function SnapshotSettings({ onClose }: { onClose: () => void }) {
+function SnapshotSettings({ onClose, setSnapshotProgress }: { onClose: () => void; setSnapshotProgress?: (p: { loaded: number; total: number } | null) => void }) {
 	const [api, setApi] = useState(typeof __VITE_SNAPSHOT_API__ !== "undefined" ? __VITE_SNAPSHOT_API__ : "");
 	const [token, setToken] = useState(typeof __VITE_SNAPSHOT_TOKEN__ !== "undefined" ? __VITE_SNAPSHOT_TOKEN__ : "");
 	const [error, setError] = useState<string | null>(null);
@@ -213,7 +213,6 @@ function SnapshotSettings({ onClose }: { onClose: () => void }) {
 	const [snapshotName, setSnapshotName] = useState("");
 	const [restoreId, setRestoreId] = useState("");
 	const [configLoading, setConfigLoading] = useState(false);
-	const [snapshotProgress, setSnapshotProgress] = useState<{ loaded: number; total: number } | null>(null);
 	const [restoreProgress, setRestoreProgress] = useState<{ step: string; error?: string; done?: boolean } | null>(null);
 	const [parallelUploads, setParallelUploads] = useState<number>(1);
 	// Use the main kernel (KW.vm from boot.ts) if available, fallback to snapshotVm
@@ -303,7 +302,7 @@ function SnapshotSettings({ onClose }: { onClose: () => void }) {
 		if (!vm) return;
 		try {
 			setStatus("Creating snapshot…");
-			setSnapshotProgress({ loaded: 0, total: 0 });
+			setSnapshotProgress?.({ loaded: 0, total: 0 });
 			console.log("[snapshot] doSnapshot: calling snapshotCreate...");
 			const info = await snapshotCreate(vm, snapshotName || `snapshot-${Date.now()}`, (loaded, total) => {
 				setSnapshotProgress({ loaded, total });
@@ -311,11 +310,11 @@ function SnapshotSettings({ onClose }: { onClose: () => void }) {
 			console.log("[snapshot] doSnapshot: snapshotCreate returned:", info);
 			setSnapshots(prev => [...prev, info]);
 			setStatus("Snapshot created");
-			setSnapshotProgress(null);
+			setSnapshotProgress?.(null);
 		} catch (e: any) {
 			console.error("[snapshot] doSnapshot: failed:", e);
 			setError(e?.message || "Snapshot failed");
-			setSnapshotProgress(null);
+			setSnapshotProgress?.(null);
 			setStatus(null);
 		}
 	};
@@ -545,6 +544,7 @@ export function ControlCenter(props: PopoverProps) {
 	const rolling = useDesktop((s) => s.pending === "random");
 	const [snapshotOpen, setSnapshotOpen] = useState(false);
 	const [snapshotProgress, setSnapshotProgress] = useState<{ loaded: number; total: number } | null>(null);
+	const uploading = snapshotProgress !== null;
 
 	const up = ph === "running" || ph === "held" || ph === "suspending" ? st.guest?.raw.uptime ?? null : null;
 	const tiles = (pick: (it: MenuItem) => void): ReactNode[] => {
@@ -578,7 +578,7 @@ export function ControlCenter(props: PopoverProps) {
 	];
 
 	return (
-		<BarPopover id="tb-cc" label="Control Center" width={CC_W} {...props}>
+		<BarPopover id="tb-cc" label="Control Center" width={CC_W} active={!uploading} {...props}>
 			{(pick) => (
 				<>
 					{snapshotOpen ? (
@@ -593,7 +593,7 @@ export function ControlCenter(props: PopoverProps) {
 								</button>
 							</div>
 							<Sep />
-							<SnapshotSettings onClose={() => setSnapshotOpen(false)} />
+							<SnapshotSettings onClose={() => setSnapshotOpen(false)} setSnapshotProgress={setSnapshotProgress} />
 						</>
 					) : (
 						<>
