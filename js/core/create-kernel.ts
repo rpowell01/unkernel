@@ -19,6 +19,12 @@ export function createKernelOn(platform: Platform, opts?: CreateKernelOptions & 
 export function createKernelOn(platform: Platform, opts?: CreateKernelOptions & WorkerOption): Promise<KernelHandle>;
 export async function createKernelOn(platform: Platform, options: CreateKernelOptions & WorkerOption = {}): Promise<KernelHandle> {
 	const { options: opts, ...context } = prepareKernelBoot(options);
+	// When restoring an SMP snapshot, use the bundled SMP kernel if available.
+	// platform.defaultKernel() returns the UP kernel; defaultSmpKernel() returns
+	// the SMP kernel (unkernel-smp.wasm) which supports more than 1 CPU.
+	if (opts.restore && (opts.cpus ?? 1) > 1 && platform.defaultSmpKernel) {
+		opts.kernel = platform.defaultSmpKernel();
+	}
 	const { vopt, raw, mounts, commands, progress, log } = context;
 	const hostVsock = !!vopt && !raw;
 	// Offer virgl before the guest probes the device. The renderer loads on

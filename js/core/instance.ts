@@ -533,6 +533,8 @@ export interface InstanceStats extends KernelStats {
 export interface Platform {
 	/** The bundled kernel. */
 	defaultKernel(): KernelSource;
+	/** The bundled SMP kernel (if any). Undefined if only a UP kernel is available. */
+	defaultSmpKernel?: () => KernelSource;
 	readFile?: (src: URL | string) => Promise<Uint8Array> | undefined;
 	defaultMemoryMiB?: () => number;
 	defaultMemoryFallbackMiB?: number[];
