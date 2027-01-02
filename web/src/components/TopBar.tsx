@@ -239,7 +239,7 @@ export function SnapshotButton({ placement = "top" }: { placement?: "top" | "bot
 			const { snap } = await snapshotRestore(restoreId);
 			const platform = webPlatform(kernelUrl);
 			const kernel = await createKernelOn(platform, {
-				cpus: 1,
+				cpus: snap.cpus ?? 1,
 				memoryMiB: 512,
 				restore: snap,
 			});

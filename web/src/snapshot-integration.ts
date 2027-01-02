@@ -182,10 +182,16 @@ async function importDataDiskBytes(
 	console.log("[snapshot] importDataDiskBytes: backend=", backend, "expectedGen=", expectedGen, "expectedUid=", expectedUid, "bytes=", bytes.length);
 	if (backend !== "idb") {
 		// OPFS backend: import and accept that gen/uid may not match.
-		console.log("[snapshot] importDataDiskBytes: OPFS backend, calling importDataDisk...");
-		await importDataDisk(bytes, { backend: "opfs" });
-		console.log("[snapshot] importDataDiskBytes: OPFS importDataDisk completed");
-		return;
+		// Falls back to IDB import if OPFS is unavailable (e.g. inline page,
+		// where FileSystemSyncAccessHandle is not accessible).
+		try {
+			console.log("[snapshot] importDataDiskBytes: OPFS backend, calling importDataDisk...");
+			await importDataDisk(bytes, { backend: "opfs" });
+			console.log("[snapshot] importDataDiskBytes: OPFS importDataDisk completed");
+			return;
+		} catch (e: any) {
+			console.warn("[snapshot] importDataDiskBytes: OPFS import failed, falling back to IDB:", e.message);
+		}
 	}
 	// Decode to get the size for the store identity.
 	const img = decodeKwsparse(await gunzipIfNeeded(bytes));
