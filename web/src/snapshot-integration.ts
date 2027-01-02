@@ -99,6 +99,46 @@ async function readDataDiskIdentity(): Promise<{ identity: string; gen: number; 
 /** Export the current data disk to gzipped kwsparse bytes, or null if none.
  *  Also returns the disk identity (uid, gen) for OPFS disks that can't be exported directly. */
 async function exportDataDiskBytes(vm: any): Promise<{ bytes: Uint8Array | null; identity?: { identity: string; gen: number; uid: string } }> {
+	// Check if this is a WorkerKernel (has exportDisk method and disks getter)
+	const isWorkerKernel = vm && typeof vm.exportDisk === "function" && Array.isArray(vm.disks);
+	
+	if (isWorkerKernel) {
+		console.log("[snapshot] exportDataDiskBytes: WorkerKernel detected, vm.disks=", vm.disks.map((d: any) => ({ index: d.index, kind: d.kind, persistent: d.persistent, backend: d.backend, size: d.size })));
+		
+		// Find the data disk index (kind === "data" and persistent)
+		const dataDisk = vm.disks.find((d: any) => d.kind === "data" && d.persistent);
+		if (dataDisk) {
+			console.log("[snapshot] exportDataDiskBytes: found data disk at index", dataDisk.index, "backend=", dataDisk.backend);
+			try {
+				console.log("[snapshot] exportDataDiskBytes: calling vm.exportDisk(", dataDisk.index, ")...");
+				const { parts } = await vm.exportDisk(dataDisk.index);
+				console.log("[snapshot] exportDataDiskBytes: exportDisk returned", parts?.length ?? 0, "parts");
+				if (parts && parts.length > 0) {
+					const blob = await gzipBlob(parts);
+					const result = new Uint8Array(await blob.arrayBuffer());
+					console.log("[snapshot] exportDataDiskBytes: gzipped disk data =", result.length, "bytes");
+					return { bytes: result };
+				}
+				console.log("[snapshot] exportDataDiskBytes: exportDisk returned empty parts");
+			} catch (e) {
+				console.warn("[snapshot] exportDataDiskBytes: WorkerKernel exportDisk failed:", e);
+				// Fall through to identity-only fallback
+			}
+		} else {
+			console.log("[snapshot] exportDataDiskBytes: no persistent data disk found in WorkerKernel");
+		}
+		
+		// Fallback: try to read identity from IndexedDB fence
+		console.log("[snapshot] exportDataDiskBytes: falling back to IndexedDB fence identity");
+		const identityInfo = await readDataDiskIdentity();
+		if (identityInfo) {
+			console.log("[snapshot] exportDataDiskBytes: using OPFS disk identity:", identityInfo);
+			return { bytes: null, identity: identityInfo };
+		}
+		return { bytes: null };
+	}
+	
+	// Inline kernel path (IndexedDB CowDisk)
 	const disk = KW.dataDisk ?? vm.disks?.find((d: any) => d.persistent || d.kind === "data");
 	console.log("[snapshot] exportDataDiskBytes: KW.dataDisk=", !!KW.dataDisk, "vm.disks=", vm.disks?.map((d: any) => ({ kind: d.kind, persistent: d.persistent, size: d.size })));
 	
