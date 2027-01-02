@@ -1,0 +1,7 @@
+{
+  "database": "dolt",
+  "backend": "dolt",
+  "dolt_mode": "embedded",
+  "dolt_database": "unkernel",
+  "project_id": "a5d36a0c-b50f-40f2-ac07-4c2f529344fb"
+}
