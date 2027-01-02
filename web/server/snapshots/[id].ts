@@ -1,6 +1,6 @@
 // /api/snapshots/:id — delete a snapshot from S3
 // Nitro file-based routing: server/snapshots/[id].ts handles /api/snapshots/:id
-import { defineEventHandler } from "h3";
+import { defineEventHandler, setResponseStatus } from "h3";
 import {
 	S3Client,
 	ListObjectsV2Command,
@@ -20,40 +20,47 @@ const s3 = new S3Client({
 const BUCKET = process.env.SNAPSHOT_S3_BUCKET ?? "snapshots";
 const META_PREFIX = "snapshots/";
 
+// Snapshot ID must be alphanumeric with dashes only — prevents path traversal
+const SNAPSHOT_ID_RE = /^[a-zA-Z0-9-]+$/;
+
+async function listAllObjects(bucket: string, prefix: string): Promise<string[]> {
+	const keys: string[] = [];
+	let continuationToken: string | undefined;
+	do {
+		const listRes = await s3.send(new ListObjectsV2Command({
+			Bucket: bucket,
+			Prefix: prefix,
+			ContinuationToken: continuationToken,
+		}));
+		if (listRes.Contents) {
+			for (const obj of listRes.Contents) {
+				if (obj.Key) keys.push(obj.Key);
+			}
+		}
+		continuationToken = listRes.NextContinuationToken;
+	} while (continuationToken);
+	return keys;
+}
+
 export default defineEventHandler(async (event) => {
 	const id = event.context.params?.id as string;
 	console.log("[snapshot] ===== DELETE START for id:", id, "=====");
-	if (!id) {
-		event.res.status = 400;
-		return { error: "Snapshot ID required" };
+
+	// Validate snapshot ID format — reject path traversal and special characters
+	if (!id || !SNAPSHOT_ID_RE.test(id)) {
+		setResponseStatus(event, 400);
+		return { success: false, error: "Invalid snapshot ID" };
 	}
+
 	try {
 		// List ALL objects under the snapshot prefix (handle pagination)
-		const keysToDelete: string[] = [];
-		let continuationToken: string | undefined;
-		do {
-			const listRes = await s3.send(new ListObjectsV2Command({
-				Bucket: BUCKET,
-				Prefix: `${META_PREFIX}${id}/`,
-				ContinuationToken: continuationToken,
-			}));
-			console.log("[snapshot] Listing objects with prefix:", `${META_PREFIX}${id}/`);
-			if (listRes.Contents) {
-				for (const obj of listRes.Contents) {
-					if (obj.Key) {
-						keysToDelete.push(obj.Key);
-						console.log("[snapshot] Found object:", obj.Key, "Size:", obj.Size);
-					}
-				}
-			}
-			continuationToken = listRes.NextContinuationToken;
-		} while (continuationToken);
-
+		const keysToDelete = await listAllObjects(BUCKET, `${META_PREFIX}${id}/`);
 		console.log("[snapshot] Total objects to delete:", keysToDelete.length);
 
 		if (keysToDelete.length === 0) {
 			console.warn("[snapshot] WARNING: No objects found for id:", id);
-			return { success: false, message: `No snapshot data found for ${id}` };
+			setResponseStatus(event, 404);
+			return { success: false, error: `No snapshot data found for ${id}` };
 		}
 
 		// Delete all objects in batches (DeleteObjectsCommand max 1000)
@@ -73,17 +80,13 @@ export default defineEventHandler(async (event) => {
 			}
 		}
 
-		// Verify deletion
+		// Verify deletion with pagination
 		console.log("[snapshot] Step 3: Verifying deletion");
-		const verifyRes = await s3.send(new ListObjectsV2Command({
-			Bucket: BUCKET,
-			Prefix: `${META_PREFIX}${id}/`,
-		}));
-		if (verifyRes.Contents && verifyRes.Contents.length > 0) {
-			const remaining = verifyRes.Contents.map(o => o.Key);
+		const remaining = await listAllObjects(BUCKET, `${META_PREFIX}${id}/`);
+		if (remaining.length > 0) {
 			console.error("[snapshot] DELETION INCOMPLETE - objects remain:", remaining);
-			event.res.status = 500;
-			return { error: "Deletion incomplete - some objects remain", remaining };
+			setResponseStatus(event, 500);
+			return { success: false, error: "Deletion incomplete - some objects remain", remaining };
 		}
 
 		console.log("[snapshot] ===== DELETE SUCCESS for id:", id, "deleted", keysToDelete.length, "objects =====");
@@ -91,7 +94,7 @@ export default defineEventHandler(async (event) => {
 	} catch (e: any) {
 		console.error("[snapshot] ===== DELETE FAILED for id:", id, "=====");
 		console.error("[snapshot] Error:", e.message, e.stack);
-		event.res.status = 500;
-		return { error: e.message || "Snapshot delete failed" };
+		setResponseStatus(event, 500);
+		return { success: false, error: e.message || "Snapshot delete failed" };
 	}
 });

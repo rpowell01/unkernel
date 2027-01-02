@@ -209,8 +209,14 @@ export async function snapshotList(): Promise<SnapshotInfo[]> {
 	return data.snapshots || data;
 }
 
+// Snapshot ID must be alphanumeric with dashes only — prevents path traversal
+const SNAPSHOT_ID_RE = /^[a-zA-Z0-9-]+$/;
+
 /** Delete a snapshot from S3 storage by ID. */
 export async function snapshotDelete(id: string): Promise<void> {
+	if (!id || !SNAPSHOT_ID_RE.test(id)) {
+		throw new Error("Invalid snapshot ID");
+	}
 	console.log("[snapshot] Frontend: DELETE request for id:", id);
 	const res = await fetchSnapshot(`${SNAPSHOT_API}/snapshots/${id}`, {
 		method: "DELETE",
@@ -218,6 +224,10 @@ export async function snapshotDelete(id: string): Promise<void> {
 	console.log("[snapshot] Frontend: DELETE response status:", res.status, res.ok);
 	const text = await res.text().catch(() => "");
 	console.log("[snapshot] Frontend: DELETE response body:", text);
+	// Check for HTML error pages before parsing JSON
+	if (text.startsWith("<!doctype") || text.includes("<html")) {
+		throw new Error(`Snapshot delete failed: Server returned HTML error page instead of JSON. This usually means the DELETE endpoint route is missing or misconfigured. Status: ${res.status}`);
+	}
 	if (!res.ok) {
 		throw new Error(`Snapshot delete failed: ${res.status} - ${text}`);
 	}
