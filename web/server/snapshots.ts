@@ -1,6 +1,6 @@
 // /api/snapshots — list, create, delete snapshots and multipart upload handlers
 // Nitro file-based routing: server/snapshots.ts handles /api/snapshots and /api/snapshots/:id
-import { defineEventHandler, setResponseStatus } from "h3";
+import { defineEventHandler } from "h3";
 import {
 	S3Client,
 	PutObjectCommand,
@@ -145,7 +145,7 @@ export default defineEventHandler(async (event) => {
 			console.log("[snapshot] List returning", snapshots.length, "snapshots:", snapshots.map(s => ({ id: s.id, label: s.label })));
 			return { snapshots, debug };
 		} catch (e: any) {
-			setResponseStatus(event, 500);
+			event.res.status = 500;
 			return { error: e.message || "Snapshot list failed", debug: { error: e.message } };
 		}
 	}
@@ -170,7 +170,7 @@ export default defineEventHandler(async (event) => {
 
 			return { id, url: putUrl };
 		} catch (e: any) {
-			setResponseStatus(event, 500);
+			event.res.status = 500;
 			return { error: e.message || "Snapshot create failed" };
 		}
 	}
@@ -180,7 +180,7 @@ export default defineEventHandler(async (event) => {
 		const id = path.split("/")[3];
 		console.log("[snapshot] ===== DELETE START for id:", id, "=====");
 		if (!id || !SNAPSHOT_ID_RE.test(id)) {
-			setResponseStatus(event, 400);
+			event.res.status = 400;
 			return { success: false, error: "Invalid snapshot ID" };
 		}
 		try {
@@ -190,7 +190,7 @@ export default defineEventHandler(async (event) => {
 
 			if (keysToDelete.length === 0) {
 				console.warn("[snapshot] WARNING: No objects found for id:", id);
-				setResponseStatus(event, 404);
+				event.res.status = 404;
 				return { success: false, error: `No snapshot data found for ${id}` };
 			}
 
@@ -216,7 +216,7 @@ export default defineEventHandler(async (event) => {
 			const remaining = await listAllObjects(BUCKET, `${META_PREFIX}${id}/`);
 			if (remaining.length > 0) {
 				console.error("[snapshot] DELETION INCOMPLETE - objects remain:", remaining);
-				setResponseStatus(event, 500);
+				event.res.status = 500;
 				return { success: false, error: "Deletion incomplete - some objects remain", remaining };
 			}
 
@@ -225,7 +225,7 @@ export default defineEventHandler(async (event) => {
 		} catch (e: any) {
 			console.error("[snapshot] ===== DELETE FAILED for id:", id, "=====");
 			console.error("[snapshot] Error:", e.message, e.stack);
-			setResponseStatus(event, 500);
+			event.res.status = 500;
 			return { success: false, error: e.message || "Snapshot delete failed" };
 		}
 	}
@@ -266,7 +266,7 @@ export default defineEventHandler(async (event) => {
 
 			return { uploadId: UploadId, partUrls };
 		} catch (e: any) {
-			setResponseStatus(event, 500);
+			event.res.status = 500;
 			return { error: e.message || "Snapshot multipart init failed" };
 		}
 	}
@@ -299,7 +299,7 @@ export default defineEventHandler(async (event) => {
 
 			return { success: true, message: "Snapshot upload complete" };
 		} catch (e: any) {
-			setResponseStatus(event, 500);
+			event.res.status = 500;
 			return { error: e.message || "Snapshot multipart complete failed" };
 		}
 	}
@@ -328,7 +328,7 @@ export default defineEventHandler(async (event) => {
 
 			return { success: true };
 		} catch (e: any) {
-			setResponseStatus(event, 500);
+			event.res.status = 500;
 			return { error: e.message || "Snapshot multipart abort failed" };
 		}
 	}
@@ -350,12 +350,12 @@ export default defineEventHandler(async (event) => {
 			const getUrl = await getSignedUrl(s3, getCommand, { expiresIn: 3600 });
 			return { url: getUrl };
 		} catch (e: any) {
-			setResponseStatus(event, 500);
+			event.res.status = 500;
 			return { error: e.message || "Snapshot URL failed" };
 		}
 	}
 
-	setResponseStatus(event, 404);
+	event.res.status = 404;
 	return { error: "Not found" };
 });
 
