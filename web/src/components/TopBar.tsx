@@ -243,6 +243,7 @@ export function SnapshotButton({ placement = "top" }: { placement?: "top" | "bot
 			const kernel = await createKernelOn(platform, {
 				cpus: snap.cpus ?? 1,
 				memoryMiB: 512,
+				display: true,
 				distro: distroUrl,
 				restore: snap,
 				worker: isSmp,

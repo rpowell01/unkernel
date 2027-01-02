@@ -359,6 +359,7 @@ function SnapshotSettings({ onClose, setSnapshotProgress, snapshotProgress }: { 
 				cpus: snap.cpus ?? 1,
 				memoryMiB: 512,
 				cmdline: "console=hvc0 rdinit=/init",
+				display: true,
 				distro: distroUrl,
 				disks: [{ kind: "data", template: "bundled", mode: "persistent", backend: "idb", diskIdentity }],
 				restore: snap,
