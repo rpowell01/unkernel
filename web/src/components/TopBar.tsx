@@ -196,6 +196,7 @@ export function SnapshotButton({ placement = "top" }: { placement?: "top" | "bot
 	const [status, setStatus] = useState<string | null>(null);
 	const [snapshotId, setSnapshotId] = useState<string | null>(null);
 	const [restoreId, setRestoreId] = useState<string | null>("");
+	const [parallelUploads, setParallelUploads] = useState<number>(1);
 
 	const initVm = async () => {
 		if (KW.vm) {
@@ -222,7 +223,7 @@ export function SnapshotButton({ placement = "top" }: { placement?: "top" | "bot
 		if (!vm) return;
 		try {
 			setStatus("Creating snapshot…");
-			const info = await snapshotCreate(vm, `snapshot-${Date.now()}`);
+			const info = await snapshotCreate(vm, `snapshot-${Date.now()}`, undefined, parallelUploads);
 			setSnapshotId(info.id);
 			setStatus("Snapshot created");
 		} catch (e: any) {
@@ -263,6 +264,11 @@ export function SnapshotButton({ placement = "top" }: { placement?: "top" | "bot
 					{status && <div className="text-ok text-xs mb-2">{status}</div>}
 					{vm ? (
 						<>
+							<div className="mb-2">
+								<label className="text-[10px] text-faint mb-0.5 block">Parallel upload streams</label>
+								<input type="number" value={parallelUploads} onChange={(e) => setParallelUploads(Math.max(1, Math.min(16, parseInt(e.target.value) || 1)))}
+									min="1" max="16" className="w-full text-xs border rounded px-1 py-1" title="Number of parallel upload streams (default 1)" />
+							</div>
 							<button onClick={doSnapshot} className="w-full text-left py-1.5 text-sm hover:bg-black/5 rounded">
 								📸 Create snapshot
 							</button>

@@ -341,11 +341,13 @@ export async function snapshotGetUrl(id: string): Promise<string> {
  *  and return snapshot metadata.
  *
  *  @param onProgress - optional callback (loaded, total) called during upload
+ *  @param parallelUploads - number of parallel upload streams (default 1)
  */
 export async function snapshotCreate(
 	vm: any,
 	label: string,
 	onProgress?: (loaded: number, total: number) => void,
+	parallelUploads?: number,
 ): Promise<SnapshotInfo> {
 	console.log("[snapshot] snapshotCreate: starting, label=", label);
 	// Park the VM and capture its full state (CPU, memory, devices)
@@ -397,11 +399,12 @@ export async function snapshotCreate(
 	}
 	console.log("[snapshot] snapshotCreate: multipart init, uploadId=", initData.uploadId, "parts=", initData.partUrls.length);
 
-	// Upload parts sequentially (one at a time) with retry for reliability
+	// Upload parts with configurable parallelism
 	const CHUNK_SIZE = 5 * 1024 * 1024; // 5MB per part
 	const totalParts = Math.ceil(bundle.length / CHUNK_SIZE);
 	const completedParts: { partNumber: number; etag: string }[] = [];
 	const MAX_RETRIES = 3; // retry failed parts up to 3 times
+	const parallel = Math.max(1, Math.min(parallelUploads ?? 1, totalParts));
 
 	const uploadPart = async (i: number, retryCount = 0): Promise<void> => {
 		const start = i * CHUNK_SIZE;
@@ -451,7 +454,7 @@ export async function snapshotCreate(
 		});
 	};
 
-	// Upload parts sequentially with retry
+	// Upload parts with retry
 	const uploadWithRetry = async (i: number): Promise<void> => {
 		let lastError: Error | null = null;
 		for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
@@ -470,10 +473,29 @@ export async function snapshotCreate(
 		throw lastError!;
 	};
 
-	for (let i = 0; i < totalParts; i++) {
-		await uploadWithRetry(i);
-		console.log("[snapshot] snapshotCreate: part", i + 1, "of", totalParts, "uploaded");
-	}
+	// Parallel upload worker pool
+	const queue = Array.from({ length: totalParts }, (_, i) => i);
+	const running = new Set<Promise<void>>();
+
+	const processQueue = async (): Promise<void> => {
+		while (queue.length > 0) {
+			const i = queue.shift()!;
+			const p = uploadWithRetry(i).then(() => {
+				running.delete(p);
+				console.log("[snapshot] snapshotCreate: part", i + 1, "of", totalParts, "uploaded");
+			});
+			running.add(p);
+			// Wait if we've reached parallel limit
+			if (running.size >= parallel) {
+				await Promise.race(running);
+			}
+		}
+		// Wait for all remaining uploads
+		await Promise.all(running);
+	};
+
+	console.log("[snapshot] snapshotCreate: starting parallel upload with", parallel, "streams");
+	await processQueue();
 
 	const { uploadId } = initData;
 

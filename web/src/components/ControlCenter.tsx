@@ -215,6 +215,7 @@ function SnapshotSettings({ onClose }: { onClose: () => void }) {
 	const [configLoading, setConfigLoading] = useState(false);
 	const [snapshotProgress, setSnapshotProgress] = useState<{ loaded: number; total: number } | null>(null);
 	const [restoreProgress, setRestoreProgress] = useState<{ step: string; error?: string; done?: boolean } | null>(null);
+	const [parallelUploads, setParallelUploads] = useState<number>(1);
 	// Use the main kernel (KW.vm from boot.ts) if available, fallback to snapshotVm
 	const vm = KW.vm ?? KW.snapshotVm;
 	const setVm = (v: any) => { KW.snapshotVm = v; };
@@ -306,7 +307,7 @@ function SnapshotSettings({ onClose }: { onClose: () => void }) {
 			console.log("[snapshot] doSnapshot: calling snapshotCreate...");
 			const info = await snapshotCreate(vm, snapshotName || `snapshot-${Date.now()}`, (loaded, total) => {
 				setSnapshotProgress({ loaded, total });
-			});
+			}, parallelUploads);
 			console.log("[snapshot] doSnapshot: snapshotCreate returned:", info);
 			setSnapshots(prev => [...prev, info]);
 			setStatus("Snapshot created");
@@ -485,6 +486,11 @@ function SnapshotSettings({ onClose }: { onClose: () => void }) {
 			)}
 			<div className="px-3 pt-2 border-t border-ink/10">
 				<h3 className="text-xs font-semibold mb-1">Snapshots</h3>
+				<div className="mb-2">
+					<label className="text-[10px] text-faint mb-0.5 block">Parallel upload streams</label>
+					<input type="number" value={parallelUploads} onChange={(e) => setParallelUploads(Math.max(1, Math.min(16, parseInt(e.target.value) || 1)))}
+						min="1" max="16" className="w-full text-xs border rounded px-1 py-1" title="Number of parallel upload streams (default 1)" />
+				</div>
 				<SnapshotActionBtn label="Create snapshot" onClick={doSnapshot} disabled={!vm} title="Park the guest and save its full state (CPU, memory, devices)" />
 				<SnapshotActionBtn label="Refresh list" onClick={listSnapshots} disabled={!vm} title="Reload snapshot list from server" />
 				{snapshots.length > 0 && (
