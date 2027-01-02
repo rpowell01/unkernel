@@ -238,10 +238,12 @@ export function SnapshotButton({ placement = "top" }: { placement?: "top" | "bot
 			setStatus("Restoring…");
 			const { snap } = await snapshotRestore(restoreId);
 			const platform = webPlatform(kernelUrl, kernelSmpUrl);
+			const isSmp = (snap.cpus ?? 1) > 1;
 			const kernel = await createKernelOn(platform, {
 				cpus: snap.cpus ?? 1,
 				memoryMiB: 512,
 				restore: snap,
+				worker: isSmp,
 			});
 			setVm(kernel);
 			setStatus("Restored from snapshot");

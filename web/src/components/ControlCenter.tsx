@@ -353,12 +353,14 @@ function SnapshotSettings({ onClose, setSnapshotProgress, snapshotProgress }: { 
 			console.log("[snapshot] doRestore: hasDataDisk=", hasDataDisk);
 			setRestoreProgress({ step: "Starting the restored machine…" });
 			const platform = webPlatform(kernelUrl, kernelSmpUrl);
+			const isSmp = (snap.cpus ?? 1) > 1;
 			const kernel = await createKernelOn(platform, {
 				cpus: snap.cpus ?? 1,
 				memoryMiB: 512,
 				cmdline: "console=hvc0 rdinit=/init",
 				disks: [{ kind: "data", template: "bundled", mode: "persistent", backend: "idb", diskIdentity }],
 				restore: snap,
+				worker: isSmp,
 			});
 			console.log("[snapshot] doRestore: createKernelOn completed, kernel=", !!kernel);
 			setVm(kernel);
