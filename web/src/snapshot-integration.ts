@@ -601,13 +601,14 @@ export async function snapshotRestore(id: string, onProgress?: (step: string) =>
 	}
 
 	// Import the data disk if the snapshot contains one.
-	if (diskBytes && snap.disks?.[0]) {
-		const disk0 = snap.disks[0]!;
+	// Find the data disk (not the distro) - it's the one with "store" in identity.
+	const dataDisk = snap.disks?.find(d => d.identity.startsWith("store "));
+	if (diskBytes && dataDisk) {
 		// Parse the uid from the snapshot's disk identity string:
 		// "store kwdisk:kwdata-v1 kwdata-v1 size=<N> bs=4096 uid=<uid>"
-		const uidMatch = disk0.identity.match(/uid=([0-9a-f]+)$/);
+		const uidMatch = dataDisk.identity.match(/uid=([0-9a-f]+)$/);
 		const expectedUid = uidMatch ? uidMatch[1]! : null;
-		const expectedGen = typeof disk0.gen === "number" ? disk0.gen : null;
+		const expectedGen = typeof dataDisk.gen === "number" ? dataDisk.gen : null;
 		console.log("[snapshot] snapshotRestore: importing data disk, expectedGen=", expectedGen, "expectedUid=", expectedUid);
 		onProgress?.("Importing the data disk into browser storage…");
 		try {
