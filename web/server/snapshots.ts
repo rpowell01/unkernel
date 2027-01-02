@@ -1,6 +1,6 @@
 // /api/snapshots — list, create, delete snapshots and multipart upload handlers
 // Nitro file-based routing: server/snapshots.ts handles /api/snapshots and /api/snapshots/:id
-import { defineEventHandler } from "h3";
+import { defineHandler } from "nitro";
 import {
 	S3Client,
 	PutObjectCommand,
