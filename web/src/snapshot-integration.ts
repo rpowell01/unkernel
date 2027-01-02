@@ -405,8 +405,22 @@ export async function snapshotCreate(
 	const completedParts: { partNumber: number; etag: string }[] = [];
 	const MAX_RETRIES = 3; // retry failed parts up to 3 times
 	const parallel = Math.max(1, Math.min(parallelUploads ?? 1, totalParts));
+	// Track actual bytes uploaded per part so progress stays monotonic
+	// with parallel uploads (parts complete out of order).
+	const partBytesLoaded: number[] = new Array(totalParts).fill(0);
+
+	const reportProgress = () => {
+		if (!onProgress) return;
+		let loaded = 0;
+		for (let i = 0; i < totalParts; i++) loaded += partBytesLoaded[i];
+		onProgress(Math.min(loaded, bundle.length), bundle.length);
+	};
 
 	const uploadPart = async (i: number, retryCount = 0): Promise<void> => {
+		// Reset per-part progress on retry so partial progress from a failed
+		// attempt isn't double-counted.
+		partBytesLoaded[i] = 0;
+		reportProgress();
 		const start = i * CHUNK_SIZE;
 		const end = Math.min(start + CHUNK_SIZE, bundle.length);
 		const chunk = bundle.slice(start, end);
@@ -422,8 +436,8 @@ export async function snapshotCreate(
 
 			xhr.upload.onprogress = (e) => {
 				if (e.lengthComputable) {
-					const loadedSoFar = i * CHUNK_SIZE + e.loaded;
-					onProgress?.(loadedSoFar, bundle.length);
+					partBytesLoaded[i] = e.loaded;
+					reportProgress();
 				}
 			};
 
@@ -434,6 +448,9 @@ export async function snapshotCreate(
 						reject(new Error(`Part ${partNumber} missing ETag`));
 						return;
 					}
+					// Part fully uploaded: mark its full chunk size as loaded
+					partBytesLoaded[i] = chunk.byteLength;
+					reportProgress();
 					// S3 expects ETag WITH quotes in CompleteMultipartUpload
 					completedParts.push({ partNumber, etag });
 					console.log("[snapshot] snapshotCreate: part", partNumber, "uploaded, etag=", etag);
