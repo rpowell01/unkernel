@@ -204,7 +204,7 @@ function SnapshotActionBtn({ label, onClick, disabled, className = "", title }: 
  *  Uses unkernel's native vm.snapshot() API to capture and restore guest state.
  *  Snapshots are stored in S3-compatible storage via presigned URLs.
  */
-function SnapshotSettings({ onClose, setSnapshotProgress }: { onClose: () => void; setSnapshotProgress?: (p: { loaded: number; total: number } | null) => void }) {
+function SnapshotSettings({ onClose, setSnapshotProgress, snapshotProgress }: { onClose: () => void; setSnapshotProgress?: (p: { loaded: number; total: number } | null) => void; snapshotProgress?: { loaded: number; total: number } | null }) {
 	const [api, setApi] = useState(typeof __VITE_SNAPSHOT_API__ !== "undefined" ? __VITE_SNAPSHOT_API__ : "");
 	const [token, setToken] = useState(typeof __VITE_SNAPSHOT_TOKEN__ !== "undefined" ? __VITE_SNAPSHOT_TOKEN__ : "");
 	const [error, setError] = useState<string | null>(null);
@@ -593,7 +593,7 @@ export function ControlCenter(props: PopoverProps) {
 								</button>
 							</div>
 							<Sep />
-							<SnapshotSettings onClose={() => setSnapshotOpen(false)} setSnapshotProgress={setSnapshotProgress} />
+							<SnapshotSettings onClose={() => setSnapshotOpen(false)} setSnapshotProgress={setSnapshotProgress} snapshotProgress={snapshotProgress} />
 						</>
 					) : (
 						<>
