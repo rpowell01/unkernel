@@ -22,12 +22,11 @@ import { webDevices } from "./devices.ts";
 import { loadTailscale } from "../core/tailscale-load.ts";
 import { spawnWebWorker } from "./worker.ts";
 
-export function webPlatform(defaultKernel: URL, gl?: GlModuleSource, vk?: VkPlatform): Platform {
+export function webPlatform(defaultKernel: URL, defaultSmpKernel?: URL, gl?: GlModuleSource, vk?: VkPlatform): Platform {
 	return {
 		defaultKernel: () => defaultKernel,
-		// The bundled SMP kernel: derived from the default kernel URL by
-		// replacing .wasm with -smp.wasm (vendor/build/bundle/unkernel-smp.wasm).
-		defaultSmpKernel: () => new URL(defaultKernel.href.replace(/\.wasm$/, "-smp.wasm")),
+		// The bundled SMP kernel: derived from defaultSmpKernel URL if provided.
+		defaultSmpKernel: defaultSmpKernel ? () => defaultSmpKernel : undefined,
 		// The `gl` option's renderer (virgl.mjs and virgl.wasm), loaded only when asked for.
 		glModule: gl && (() => gl),
 		// The `vk` option's renderer and its translator (kwvk-naga.wasm), loaded only at the guest's first Vulkan instance.

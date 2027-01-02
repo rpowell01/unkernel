@@ -70,7 +70,7 @@
 import { useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { createKernelOn } from "../../../js/core/create-kernel.ts";
 import { webPlatform } from "../../../js/web/platform.ts";
-import { kernelUrl } from "virtual:unkernel-kernel";
+import { kernelSmpUrl, kernelUrl } from "virtual:unkernel-kernel";
 import { windowDetail } from "../appwindows.ts";
 import { toggleSection, useFocusedSection } from "../sysapps.ts";
 import { keyFor, type CommandId } from "../keys.ts";
@@ -207,7 +207,7 @@ export function SnapshotButton({ placement = "top" }: { placement?: "top" | "bot
 		if (vm) return;
 		try {
 			setStatus("Initializing…");
-			const platform = webPlatform(kernelUrl);
+			const platform = webPlatform(kernelUrl, kernelSmpUrl);
 			const kernel = await createKernelOn(platform, {
 				cpus: 1,
 				memoryMiB: 512,
@@ -237,7 +237,7 @@ export function SnapshotButton({ placement = "top" }: { placement?: "top" | "bot
 		try {
 			setStatus("Restoring…");
 			const { snap } = await snapshotRestore(restoreId);
-			const platform = webPlatform(kernelUrl);
+			const platform = webPlatform(kernelUrl, kernelSmpUrl);
 			const kernel = await createKernelOn(platform, {
 				cpus: snap.cpus ?? 1,
 				memoryMiB: 512,

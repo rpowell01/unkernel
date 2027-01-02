@@ -41,7 +41,7 @@ import { useEffect, useReducer, useRef, useState, type KeyboardEvent, type React
 import { createPortal } from "react-dom";
 import { createKernelOn } from "../../../js/core/create-kernel.ts";
 import { webPlatform } from "../../../js/web/platform.ts";
-import { kernelUrl } from "virtual:unkernel-kernel";
+import { kernelSmpUrl, kernelUrl } from "virtual:unkernel-kernel";
 import { nextRandom, setWallpaper, useDesktop } from "../desktop.ts";
 import { DISPLAY_WIN, offerFullscreen, toggleDisplay, toggleFullscreen, useFullscreen } from "../display.ts";
 import { fmtUptime } from "../format.ts";
@@ -262,7 +262,7 @@ function SnapshotSettings({ onClose, setSnapshotProgress, snapshotProgress }: { 
 		initBusy.current = true;
 		try {
 			setStatus("Initializing…");
-			const platform = webPlatform(kernelUrl);
+			const platform = webPlatform(kernelUrl, kernelSmpUrl);
 			const kernel = await createKernelOn(platform, {
 				cpus: 1,
 				memoryMiB: 512,
@@ -352,7 +352,7 @@ function SnapshotSettings({ onClose, setSnapshotProgress, snapshotProgress }: { 
 			const hasDataDisk = (snap.disks?.length ?? 0) > 0;
 			console.log("[snapshot] doRestore: hasDataDisk=", hasDataDisk);
 			setRestoreProgress({ step: "Starting the restored machine…" });
-			const platform = webPlatform(kernelUrl);
+			const platform = webPlatform(kernelUrl, kernelSmpUrl);
 			const kernel = await createKernelOn(platform, {
 				cpus: snap.cpus ?? 1,
 				memoryMiB: 512,
