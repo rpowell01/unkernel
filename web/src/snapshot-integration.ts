@@ -350,7 +350,7 @@ export async function snapshotCreate(
 	console.log("[snapshot] snapshotCreate: starting, label=", label);
 	// Park the VM and capture its full state (CPU, memory, devices)
 	const t0 = performance.now();
-	const snap = await vm.snapshot({ stop: true });
+	const snap = await vm.snapshot({ stop: false });
 	console.log("[snapshot] snapshotCreate: vm.snapshot() completed in", Math.round(performance.now() - t0), "ms, snap.disks=", snap.disks?.length ?? 0, "disks");
 	for (const d of snap.disks ?? []) {
 		console.log("[snapshot] snapshotCreate: disk[", d.name, "]: identity=", d.identity, "gen=", d.gen, "overlay=", d.overlay ? d.overlay.size : 0, "blocks");
