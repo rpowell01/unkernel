@@ -287,7 +287,12 @@ export async function buildDisks(items: ReadonlyArray<BlockDevice | DiskSpec>, r
 	for (let index = 0; index < items.length; index++) {
 		const r = results[index]!;
 		if (r.status === "fulfilled") {
-			disks.push(r.value);
+			if (r.value !== undefined) {
+				disks.push(r.value);
+			} else {
+				ctx.log(`[host] disk ${index} (${(items[index] as DiskSpec).kind}) not attached, skipping`);
+				skipped.push({ index, kind: (items[index] as DiskSpec).kind, reason: "not attached" });
+			}
 			continue;
 		}
 		const item = items[index] as DiskSpec, e: unknown = r.reason;
