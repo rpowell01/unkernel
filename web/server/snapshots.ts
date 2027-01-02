@@ -183,6 +183,89 @@ export default defineHandler(async (event) => {
 		}
 	}
 
+	// DELETE /api/snapshots/:id — delete a snapshot from S3
+	if (method === "DELETE" && path.startsWith("/api/snapshots/")) {
+		const id = path.split("/")[3];
+		console.log("[snapshot] ===== DELETE START for id:", id, "=====");
+		if (!id) {
+			console.log("[snapshot] ERROR: No ID provided");
+			event.res.status = 400;
+			return { error: "Snapshot ID required" };
+		}
+		try {
+			console.log("[snapshot] Step 1: Listing objects with prefix:", `${META_PREFIX}${id}/`);
+			// List ALL objects under the snapshot prefix (handle pagination)
+			const keysToDelete: string[] = [];
+			let continuationToken: string | undefined;
+			let pageCount = 0;
+			do {
+				pageCount++;
+				console.log("[snapshot] Step 1a: Listing page", pageCount, "continuationToken:", continuationToken || "none");
+				const listRes = await s3.send(new ListObjectsV2Command({
+					Bucket: BUCKET,
+					Prefix: `${META_PREFIX}${id}/`,
+					ContinuationToken: continuationToken,
+				}));
+				console.log("[snapshot] Step 1b: Page", pageCount, "returned", listRes.Contents?.length || 0, "objects, IsTruncated:", listRes.IsTruncated);
+				if (listRes.Contents) {
+					for (const obj of listRes.Contents) {
+						if (obj.Key) {
+							keysToDelete.push(obj.Key);
+							console.log("[snapshot] Step 1c: Found object:", obj.Key, "Size:", obj.Size);
+						}
+					}
+				}
+				continuationToken = listRes.NextContinuationToken;
+			} while (continuationToken);
+			
+			console.log("[snapshot] Step 1d: Total objects to delete:", keysToDelete.length, keysToDelete);
+			
+			if (keysToDelete.length === 0) {
+				console.warn("[snapshot] WARNING: No objects found for id:", id, "prefix:", `${META_PREFIX}${id}/`);
+				return { success: false, message: `No snapshot data found for ${id}` };
+			}
+			
+			// Delete all objects in batches (DeleteObjectsCommand max 1000)
+			console.log("[snapshot] Step 2: Starting deletion in batches");
+			for (let i = 0; i < keysToDelete.length; i += 1000) {
+				const batch = keysToDelete.slice(i, i + 1000);
+				console.log("[snapshot] Step 2a: Deleting batch", Math.floor(i/1000)+1, "of", Math.ceil(keysToDelete.length/1000), "objects:", batch);
+				const delRes = await s3.send(new DeleteObjectsCommand({
+					Bucket: BUCKET,
+					Delete: {
+						Objects: batch.map(key => ({ Key: key })),
+					},
+				}));
+				console.log("[snapshot] Step 2b: Batch delete result:", delRes.Deleted?.length, "deleted", delRes.Errors?.length, "errors");
+				if (delRes.Errors && delRes.Errors.length > 0) {
+					console.error("[snapshot] Step 2c: Delete errors:", delRes.Errors);
+				}
+			}
+			
+			// Verify deletion
+			console.log("[snapshot] Step 3: Verifying deletion");
+			const verifyRes = await s3.send(new ListObjectsV2Command({
+				Bucket: BUCKET,
+				Prefix: `${META_PREFIX}${id}/`,
+			}));
+			console.log("[snapshot] Step 3a: Verification found", verifyRes.Contents?.length || 0, "objects remaining");
+			if (verifyRes.Contents && verifyRes.Contents.length > 0) {
+				const remaining = verifyRes.Contents.map(o => o.Key);
+				console.error("[snapshot] Step 3b: DELETION INCOMPLETE - objects remain:", remaining);
+				event.res.status = 500;
+				return { error: "Deletion incomplete - some objects remain", remaining };
+			}
+			
+			console.log("[snapshot] ===== DELETE SUCCESS for id:", id, "deleted", keysToDelete.length, "objects =====");
+			return { success: true, message: `Snapshot ${id} deleted (${keysToDelete.length} objects)` };
+		} catch (e: any) {
+			console.error("[snapshot] ===== DELETE FAILED for id:", id, "=====");
+			console.error("[snapshot] Error:", e.message, e.stack);
+			event.res.status = 500;
+			return { error: e.message || "Snapshot delete failed" };
+		}
+	}
+
 	// POST /api/snapshots/:id/multipart/init — initiate multipart upload, return presigned part URLs
 	if (method === "POST" && path.match(/^\/api\/snapshots\/[^/]+\/multipart\/init$/)) {
 		try {
