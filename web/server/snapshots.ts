@@ -133,7 +133,7 @@ async function listAllObjects(bucket: string, prefix: string): Promise<string[]>
 	return keys;
 }
 
-export default defineEventHandler(async (event) => {
+export default defineHandler(async (event) => {
 	const method = event.method;
 	const path = event.path;
 
