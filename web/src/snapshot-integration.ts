@@ -20,6 +20,26 @@ import { KW } from "./kw.ts";
 
 const SNAPSHOT_API = typeof __VITE_SNAPSHOT_API__ !== "undefined" && __VITE_SNAPSHOT_API__ !== "" ? __VITE_SNAPSHOT_API__ : "/api";
 
+/** Compute CRC32 (ISO 3309 / POSIX) of a Uint8Array, return base64 string. */
+function crc32(data: Uint8Array): string {
+	let crc = 0xffffffff;
+	for (const byte of data) {
+		crc ^= byte;
+		for (let k = 0; k < 8; k++) {
+			crc = (crc >>> 1) ^ (0xedb88320 * (crc & 1));
+		}
+	}
+	crc = ~crc >>> 0;
+	// Encode as base64 (4 bytes, big-endian)
+	const buf = new Uint8Array([
+		(crc >>> 24) & 0xff,
+		(crc >>> 16) & 0xff,
+		(crc >>> 8) & 0xff,
+		crc & 0xff,
+	]);
+	return btoa(String.fromCharCode(...buf));
+}
+
 export interface SnapshotInfo {
 	id: string;
 	label: string;
@@ -416,6 +436,9 @@ export async function snapshotCreate(
 			const xhr = new XMLHttpRequest();
 			xhr.open("PUT", partUrl);
 			xhr.setRequestHeader("content-type", "application/octet-stream");
+			// Compute and send CRC32 checksum for S3 multipart upload integrity
+			const checksum = crc32(chunk);
+			xhr.setRequestHeader("x-amz-checksum-crc32", checksum);
 
 			xhr.upload.onprogress = (e) => {
 				if (e.lengthComputable) {

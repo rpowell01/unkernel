@@ -169,6 +169,7 @@ export default defineHandler(async (event) => {
 			const createResult = await s3.send(new CreateMultipartUploadCommand({
 				Bucket: BUCKET,
 				Key: `snapshots/${snapId}/${snapId}`,
+				ChecksumAlgorithm: "CRC32",
 			}));
 			const UploadId = createResult.UploadId;
 			if (!UploadId) throw new Error("Failed to initiate multipart upload");
@@ -181,6 +182,7 @@ export default defineHandler(async (event) => {
 					Key: `snapshots/${snapId}/${snapId}`,
 					UploadId: UploadId as string,
 					PartNumber: i,
+					ChecksumAlgorithm: "CRC32",
 				});
 				const partUrl = await getSignedUrl(s3, uploadPartCommand, { expiresIn: 3600 });
 				partUrls.push(partUrl);
