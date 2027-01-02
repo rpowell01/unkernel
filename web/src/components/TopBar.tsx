@@ -190,13 +190,19 @@ const POPS = "[data-tb-pop]";
 /** Snapshot button in the top bar. */
 export function SnapshotButton({ placement = "top" }: { placement?: "top" | "bottom" } = {}) {
 	const [open, setOpen] = useState<boolean>(false);
-	const [vm, setVm] = useState<any>(null);
+	// Use the main kernel (KW.vm from boot.ts) if available
+	const [vm, setVm] = useState<any>(() => KW.vm ?? null);
 	const [error, setError] = useState<string | null>(null);
 	const [status, setStatus] = useState<string | null>(null);
 	const [snapshotId, setSnapshotId] = useState<string | null>(null);
 	const [restoreId, setRestoreId] = useState<string | null>("");
 
 	const initVm = async () => {
+		if (KW.vm) {
+			setVm(KW.vm);
+			setStatus("Connected");
+			return;
+		}
 		if (vm) return;
 		try {
 			setStatus("Initializing…");

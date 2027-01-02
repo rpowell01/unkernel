@@ -215,7 +215,8 @@ function SnapshotSettings({ onClose }: { onClose: () => void }) {
 	const [configLoading, setConfigLoading] = useState(false);
 	const [snapshotProgress, setSnapshotProgress] = useState<{ loaded: number; total: number } | null>(null);
 	const [restoreProgress, setRestoreProgress] = useState<{ step: string; error?: string; done?: boolean } | null>(null);
-	const vm = KW.snapshotVm;
+	// Use the main kernel (KW.vm from boot.ts) if available, fallback to snapshotVm
+	const vm = KW.vm ?? KW.snapshotVm;
 	const setVm = (v: any) => { KW.snapshotVm = v; };
 	const restoring = !!restoreProgress && !restoreProgress.done && !restoreProgress.error;
 
@@ -243,12 +244,20 @@ function SnapshotSettings({ onClose }: { onClose: () => void }) {
 
 	useEffect(() => {
 		void loadConfig();
-		// Auto-init the snapshot machine when the dialog opens if it isn't already running.
-		if (!KW.snapshotVm) void init();
+		// Auto-init the snapshot machine when the dialog opens if no kernel exists.
+		// Prefer KW.vm (main kernel from boot.ts) over KW.snapshotVm.
+		if (!KW.vm && !KW.snapshotVm) void init();
 	}, []);
 
 	const initBusy = useRef(false);
 	const init = async () => {
+		// Use existing main kernel if available
+		if (KW.vm) {
+			setVm(KW.vm);
+			setStatus("Connected");
+			await listSnapshots();
+			return;
+		}
 		if (vm || initBusy.current) return;
 		initBusy.current = true;
 		try {
