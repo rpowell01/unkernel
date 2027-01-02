@@ -277,6 +277,9 @@ export default defineConfig({
 				{ route: "/distros/**", handler: "./server/distros.ts" },
 				// Snapshot metadata and presigned URLs for S3 storage.
 				{ route: "/api/snapshots", handler: "./server/snapshots.ts" },
+				// DELETE /api/snapshots/:id — delete a snapshot from S3.
+				{ route: "/api/snapshots/:id", handler: "./server/snapshots.ts" },
+				// GET /api/snapshots/:id/url — presigned GET URL for restore.
 				{ route: "/api/snapshots/:id/url", handler: "./server/snapshots.ts" },
 				// Snapshot multipart upload: init, complete, abort.
 				{ route: "/api/snapshots/:id/multipart/**", handler: "./server/snapshots.ts" },
