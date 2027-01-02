@@ -79,13 +79,12 @@ function unbundleSnapshot(bundle: Uint8Array): { snapBytes: Uint8Array; diskByte
 async function readDataDiskIdentity(): Promise<{ identity: string; gen: number; uid: string } | null> {
 	const { store } = dataDiskStore(0, { name: DATA_DISK_NAME, version: DATA_DISK_VERSION });
 	try {
-		await store.open(store.identity, { onMismatch: "refuse", write: false });
 		const meta = await store.meta();
 		if (meta.identity) {
 			const identity = meta.identity;
 			const gen = meta.gen ?? 0;
 			const uid = meta.uid ?? "";
-			console.log("[snapshot] readDataDiskIdentity: found", identity, "gen=", gen, "uid=", uid, "fenced=", meta.fenced);
+			console.log("[snapshot] readDataDiskIdentity: found", identity, "gen=", gen, "uid=", uid);
 			return { identity, gen, uid };
 		}
 		return null;
